@@ -95,6 +95,14 @@ def test_batch_files_get_the_same_words(script, tmp_path, word):
     assert result.stdout.strip() == ascii([word, "end"])
 
 
+@windows
+def test_a_planted_program_does_not_win(tmp_path):
+    (tmp_path / "hostname.bat").write_text("@echo planted")
+    (tmp_path / "mine.bat").write_text("@echo from this folder")
+    assert b"planted" not in subprocess.run(YET + ["hostname"], cwd=tmp_path, capture_output=True).stdout
+    assert b"from this folder" in subprocess.run(YET + ["mine"], cwd=tmp_path, capture_output=True).stdout
+
+
 @posix
 def test_death_by_signal_is_passed_on(script):
     argv = script("import os, signal\nos.kill(os.getpid(), signal.SIGSEGV)")

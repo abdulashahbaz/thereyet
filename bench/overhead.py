@@ -96,14 +96,16 @@ def cost(title, argv, clock, times):
 
 
 def main():
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as memory:
-        os.environ["THEREYET_HOME"] = memory
+    memory = os.environ["THEREYET_HOME"] = tempfile.mkdtemp()
+    try:
         compare()
         print("\nadded time, medians")
         for place, clock in (("pipe", seconds), ("terminal", in_terminal)):
             cost("a program that does nothing, " + place, [PY, "-c", "pass"], clock, 21)
             cost("9,000 lines at once, " + place, [PY, "-c", LONG % 9000], clock, 11)
             cost("100,000 lines at once, " + place, [PY, "-c", LONG % 100000], clock, 5)
+    finally:
+        shutil.rmtree(memory, ignore_errors=True)
 
 
 if __name__ == "__main__":

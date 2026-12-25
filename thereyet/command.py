@@ -52,7 +52,8 @@ def _find_on_windows(name):
     if os.path.dirname(name):
         folders = [""]
     else:
-        folders = [os.curdir] + os.environ.get("PATH", "").split(os.pathsep)
+        # This folder comes last: a git.exe that somebody put into a project must not win.
+        folders = [f for f in os.environ.get("PATH", "").split(os.pathsep) if f] + [os.curdir]
     for folder in folders:
         for extension in extensions:
             path = os.path.join(folder, name + extension)
