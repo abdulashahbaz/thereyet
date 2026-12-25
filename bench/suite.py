@@ -22,7 +22,7 @@ ENV = {
     "PIP_CACHE_DIR": str(WORK / "pip-cache"), "PIP_DISABLE_PIP_VERSION_CHECK": "1",
     "DENO_DIR": str(WORK / "deno-cache"), "ZIG_GLOBAL_CACHE_DIR": str(WORK / "zig-cache"),
     "NINJA_STATUS": "[%f/%t %P eta %W] ", "PATH": BIN + os.pathsep + os.environ["PATH"],
-    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_TERMINAL_PROMPT": "0", "OPENBLAS_NUM_THREADS": "1",
 }
 REPOS = ["expressjs/express", "pallets/click", "pallets/flask", "iamkun/dayjs", "facebook/zstd",
          "validatorjs/validator.js"]
@@ -147,7 +147,7 @@ COMMANDS = {
         "usual", "usual", SLOW,
         ("broken, stops early", write("click/tests/test_aaa.py", "import nothing_like_this\n")),
         ("usual", remove("click/tests/test_aaa.py")), CRAWL,
-        ("changed", hide("click/tests", "test_[c-t]*.py", 3)),
+        ("changed", hide("click/tests", "test_[c-n]*.py", 3)),
         ("usual", show("click/tests")), "usual")),
     "pytest-verbose": Command(WORK / "flask", [PY, "-m", "pytest", "-v"],
                               edited(hide("flask/tests", "test_[b-z]*.py", 4),
@@ -163,7 +163,7 @@ COMMANDS = {
                       plan("usual", "usual", SLOW, ("unchanged", lambda: None), "usual", CRAWL,
                            ("unchanged", lambda: None), "usual", "usual")),
     "ninja": Command(WORK, [str(Path(BIN) / "cmake"), "--build", "zstd-out"], plan(
-        ("full build", remove("zig-cache")),
+        ("full build", both(remove("zig-cache"), touch("zstd", "lib/**/*.c", 1))),
         ("full build", both(remove("zig-cache"), touch("zstd", "lib/**/*.c", 1))),
         ("half of the files", both(remove("zig-cache"), touch("zstd", "lib/**/*.c", 2))),
         ("full build", both(remove("zig-cache"), touch("zstd", "lib/**/*.c", 1))),
@@ -182,24 +182,26 @@ COMMANDS = {
         "usual", "usual", ("slow machine", None, 6), "usual", ("longer clip", make_clip("clip2.mp4", 9)),
         ("usual", make_clip("clip2.mp4", 6)), ("very slow machine", None, 4), "usual", "usual"),
         before_all=lambda: ((WORK / "clips").mkdir(exist_ok=True), make_clip("clip2.mp4", 6)())),
-    "tar": Command(WORK, ["tar", "-czvf", "backup.tgz", "dayjs/node_modules"],
-                   edited(lambda: (WORK / "dayjs/node_modules/typescript").rename(WORK / "ts-aside"),
-                          lambda: (WORK / "ts-aside").rename(WORK / "dayjs/node_modules/typescript"))),
+    "tar": Command(WORK, ["tar", "-cJvf", "backup.tar.xz", "zstd", "flask", "click"], edited(
+        lambda: (WORK / "zstd/tests").rename(WORK / "tests-aside"),
+        lambda: (WORK / "tests-aside").rename(WORK / "zstd/tests"))),
     "git-clone": Command(WORK, ["git", "clone", "--progress", "https://github.com/pallets/flask",
                                 "cloned"], STEADY, before_each=remove("cloned")),
-    "git-repack": Command(WORK / "zstd", ["git", "repack", "-a", "-d", "-f", "--window=80"], STEADY),
+    "git-repack": Command(WORK / "zstd", ["git", "repack", "-a", "-d", "-f", "--window=500",
+                                             "--depth=100", "--threads=2"], STEADY),
     "training": Command(WORK, [PY, str(HERE / "train.py")], plan(
-        "usual", "usual", SLOW, "usual", ("more data", environment(ROWS="32000")),
-        ("usual", environment(ROWS="24000")), CRAWL, "usual", "usual")),
+        ("usual", environment(ROWS="150000")), "usual", SLOW, "usual",
+        ("more data", environment(ROWS="210000")),
+        ("usual", environment(ROWS="150000")), CRAWL, "usual", "usual")),
     "compileall": Command(WORK, [PY, "-m", "compileall", "-f", "pv/Lib/site-packages"
                                  if WINDOWS else "pv/lib"], STEADY),
     "deno-cache": Command(WORK, ["deno", "cache", "--node-modules-dir=none", "npm:express@5",
                                  "npm:webpack@5", "npm:vite@6", "npm:typescript@5", "npm:eslint@9"],
                           cached("deno-cache")),
-    "copy": Command(WORK, ["robocopy", "dayjs", "copied", "/E", "/NP"] if WINDOWS else
-                    ["cp", "-rv", "dayjs", "copied"], plan(
-        "usual", "usual", SLOW, "usual", ("half is there already", lambda: shutil.copytree(
-            WORK / "dayjs/node_modules/typescript", WORK / "copied/node_modules/typescript")),
+    "copy": Command(WORK, ["xcopy", "express", "copied", "/E", "/I", "/Y", "/D"] if WINDOWS else
+                    ["cp", "-rv", "express", "copied"], plan(
+        "usual", "usual", SLOW, "usual", ("mostly there already", lambda: shutil.copytree(
+            WORK / "express/node_modules", WORK / "copied/node_modules")),
         "usual", CRAWL, "usual", "usual"), before_each=None),
     "silent": Command(WORK, [PY, "-c", "print(sum(i * i % 7 for i in range(60_000_000)))"], STEADY),
 }
@@ -216,7 +218,7 @@ FINAL = _final()
 
 def _full_sphinx_and_copy():
     """These two start from an empty target, except in the runs that say otherwise."""
-    for name, target, keep in (("sphinx", "sphinx-out", "unchanged"), ("copy", "copied", "half")):
+    for name, target, keep in (("sphinx", "sphinx-out", "unchanged"), ("copy", "copied", "mostly")):
         command = COMMANDS[name]
         runs = []
         for label, prepare, count in command.runs:

@@ -12,11 +12,12 @@ from collections import deque, namedtuple
 Estimate = namedtuple("Estimate", "remaining low high late usual matched")
 
 RECENCY = 0.85          # weight of a run compared with the one after it
-PACE_DOUBT = 0.1       # share of the work after which the measured pace counts for half
+PACE_DOUBT = 0.1        # share of the work after which the measured pace counts for half
 SKIP_DOUBT = 0.15       # the same for the share of steps that are skipped today
 OVERDUE = 0.25          # expected extra wait per second that a step has been late
 LATENESS_WINDOW = 8
 PACE_FIT = 1.5          # how much a run at another pace loses in weight
+OVERDUE_FIT = 3.0       # the same for a run whose next step should have come long ago
 NEARBY = 0.15           # a line that does not come may be missing today, so allow for the next
 
 
@@ -162,7 +163,7 @@ class Estimator:
             left, pace, overdue = r.remaining(now)
             fit = ((r.found + 1) / (best + 1)) ** 2
             fit *= math.exp(-PACE_FIT * math.log(pace) ** 2)
-            fit *= math.exp(-3 * overdue / r.total)
+            fit *= math.exp(-OVERDUE_FIT * overdue / r.total)
             answers.append((left, r.weight * fit + 1e-12, overdue, r))
         left = middle([(a[0], a[1]) for a in answers])
         usual = middle([(a[3].total, a[1]) for a in answers])

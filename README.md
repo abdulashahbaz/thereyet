@@ -39,7 +39,7 @@ machine is busy, the cache is warm, a step is skipped, there are more tests. So 
    today compared with then? Were steps left out, or did their lines only get new names? Are lines
    out of order because tests run in parallel? How far they usually are out of order is learned as well.
 3. **The answers are weighed.** Runs that resemble today's run count more: the same lines, the same
-   speed, no overdue step, recent. The result is the weighted median, so one strange run does no harm.
+   speed, recent, and no step that should have come long ago. The result is the weighted median, so one strange run does no harm.
    When the answers are far apart you see a range ("20 to 45 s left") and not a false number.
 
 It says what it does not know. The first run says "learning". A command with new arguments goes by
@@ -81,7 +81,21 @@ There is no network access, no account and no telemetry in the code.
 
 ## Compared with others
 
-@@COMPARE@@
+The idea is not new. Two small projects had it before, and the benchmark above runs their way of
+matching as well (rewritten from their source, so the numbers are mine and not theirs).
+
+| | for which commands | where the time left comes from | output and terminal |
+|---|---|---|---|
+| **thereyet** | any | up to ten earlier runs, matched by the output | unchanged, the command keeps a terminal, also on Windows |
+| [Sorix/eta](https://github.com/Sorix/eta) | any | earlier runs, the newest one is matched by the output | visible, but the command writes to pipes; macOS and Linux; "alpha", built from source |
+| [cenkalti/pb](https://github.com/cenkalti/pb) | any | the last run, matched by the output | hidden behind the bar, opens in a pager at the end |
+| [aioobe/eta](https://github.com/aioobe/eta) | when you know the target value and a second command that prints the progress | speed of the present run | not touched |
+| [progress](https://github.com/Xfennec/progress) | `cp`, `mv`, `dd`, `tar`, `gzip` and others that read files | position in the open file | not touched; Linux, FreeBSD, macOS |
+| [ProgressLine](https://github.com/kattouf/ProgressLine) | any | shows activity, no time left | folded into one line; macOS and Linux |
+
+Tools with a bar of their own ([ninja](https://ninja-build.org/manual.html), pytest, downloads) know
+their plan and not how long each part takes. `yet` helps most with everything else, and with lines
+that run five tools one after the other.
 
 ## Why Python?
 

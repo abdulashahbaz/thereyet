@@ -51,9 +51,9 @@ console.log(verdict, "|", last + 1, "pictures")
 
 // The same bar for a narrower window: takes out part of the line, in the same proportion.
 function shorter(spans) {
-  const line = s => /^[\u2501\u2578]+$/.test(s[0].trim()) && s[0].trim().length > 1
-  const length = spans.filter(line).reduce((n, s) => n + s[0].length, 0)
-  const total = spans.reduce((n, s) => n + s[0].trimEnd().length, 0)
+  const line = /\u2501+/
+  const length = spans.reduce((n, s) => n + (line.exec(s[0])?.[0].length ?? 0), 0)
+  const total = spans.reduce((n, s) => n + s[0].length, 0) - /\s*$/.exec(spans.at(-1)[0])[0].length
   const keep = (length - Math.max(0, total - 60)) / length
-  return spans.map(s => line(s) ? ["\u2501".repeat(Math.round(s[0].length * keep)), ...s.slice(1)] : s)
+  return spans.map(s => [s[0].replace(line, l => l.slice(0, Math.round(l.length * keep))), ...s.slice(1)])
 }
