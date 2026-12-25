@@ -53,7 +53,7 @@ class Run:
     def to_json(self):
         packed = bytearray()
         for t, mark in thin_out(self.marks):
-            packed += min(int(t * 100), 0xFFFFFF).to_bytes(3, "big") + mark.to_bytes(3, "big")
+            packed += min(round(t * 100), 0xFFFFFF).to_bytes(3, "big") + mark.to_bytes(3, "big")
         return {"at": round(self.at), "took": round(self.took, 2), "exit": self.code,
                 "marks": base64.b64encode(packed).decode()}
 
@@ -104,8 +104,8 @@ class History:
     def _read(self, path):
         try:
             entry = json.loads(path.read_text("utf-8"))
-            return entry if entry.get("version") == VERSION else None
-        except (OSError, ValueError, AttributeError):
+            return entry if entry.get("version") == VERSION and isinstance(entry["runs"], list) else None
+        except (OSError, ValueError, AttributeError, KeyError):
             return None
 
     def load(self, argv, cwd):
@@ -160,7 +160,7 @@ def _runs(entry, likeness):
 
 def _write(path, data):
     """Writes a new file next to the old one and swaps them, so a crash cannot leave half a file."""
-    temporary = path.with_name("%s.%d.%d.tmp" % (path.name, os.getpid(), time.time_ns()))
+    temporary = path.with_name("%s.%s.tmp" % (path.name, secrets.token_hex(6)))
     temporary.write_bytes(data)
     if os.name == "posix":
         temporary.chmod(0o600)

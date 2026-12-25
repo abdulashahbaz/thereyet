@@ -12,9 +12,12 @@ from collections import deque, namedtuple
 Estimate = namedtuple("Estimate", "remaining low high late usual matched")
 
 RECENCY = 0.85          # weight of a run compared with the one after it
-PACE_TRUST = 0.25       # share of the work after which the measured pace counts for half
+PACE_DOUBT = 0.15       # share of the work after which the measured pace counts for half
+SKIP_DOUBT = 0.15       # the same for the share of steps that are skipped today
 OVERDUE = 0.25          # expected extra wait per second that a step has been late
 LATENESS_WINDOW = 8
+PACE_FIT = 2.5          # how much a run at another pace loses in weight
+NEARBY = 0.15           # a line that does not come may be missing today, so allow for the next
 
 
 class Reference:
@@ -35,6 +38,18 @@ class Reference:
         self._last = 0.0                # when the last known milestone came, in this run
         self._ahead = None              # cached work ahead
         self.found = 0
+        self.usual_lateness = 0.0       # how far lines are out of order between earlier runs
+
+    def compare_order(self, other):
+        """Tests that run in parallel print in another order every time. Learn how far apart."""
+        late, front = [], 0.0
+        for _, mark in other.marks:
+            i = self._index.get(mark)
+            if i is not None:
+                late.append(max(0.0, front - self._times[i]))
+                front = max(front, self._times[i])
+        if late:
+            self.usual_lateness = sorted(late)[int(0.9 * len(late))]
 
     def see(self, mark, now):
         i = self._index.get(mark)
@@ -49,40 +64,55 @@ class Reference:
         self._lateness.append(max(0.0, self._front - t))
         self._front = max(self._front, t)
 
-    def _work_ahead(self):
-        """Work still to come, and the size of the next step.
+    def _look_ahead(self):
+        """Work still to come, size of the next step, and share of the steps skipped so far.
 
         Milestones behind the front that never came were skipped today. Unless lines come in
         a different order every time: then they are only late, and still count.
         """
         if self._ahead is None:
-            reach = self._front - sorted(self._lateness)[-2]
+            reach = self._front - max(1.3 * sorted(self._lateness)[-2], self.usual_lateness)
             start = bisect_right(self._times, reach) if reach > 0 else 0
-            ahead, step, behind = self._tail, None, 0.0
+            ahead, step, near = self._tail, 0.0, self._front + NEARBY * self.total
             for i in range(start, len(self._times)):
                 if self._unseen[i]:
                     ahead += self._cost[i]
-                    if step is None and self._times[i] > self._front:
-                        step = self._cost[i]
-            self._ahead = ahead, self._tail if step is None else step
+                    if self._times[i] > self._front and self._times[i] - self._cost[i] <= near:
+                        step += self._cost[i]
+            missing = sum(self._unseen[:start])
+            if self.total - self._tail <= near:
+                step += self._tail
+            self._ahead = (ahead, step,
+                           missing / (missing + self.found) if missing else 0.0)
         return self._ahead
 
+    def _pace(self, now, done, sure):
+        """Milestones that never came: was their work skipped, or done under another name?
+        Takes the answer that makes the pace of today most like the pace of then."""
+        if now < 0.01 or done < 0.01:
+            return 1.0, 1.0, 0.0
+        pace = min(max(1.0, now / done), now / max(sure, 0.01))
+        skipped = max(0.0, 1.0 - now / pace / done)
+        # A pace that is far from normal is no accident, so it is trusted earlier.
+        share = done / self.total
+        doubt = PACE_DOUBT / (1.0 + (math.log(pace) / 0.3) ** 2)
+        return pace ** (share / (share + doubt)), pace, skipped
+
     def remaining(self, now):
-        """Returns (seconds left, pace, seconds that the current step is overdue)."""
-        ahead, step = self._work_ahead()
+        """Returns (seconds left, measured pace, seconds that the current step is overdue)."""
+        ahead, step, missing = self._look_ahead()
         done = self.total - ahead
-        # Between "all unseen work was skipped" and "all of it was done under another name"
-        # take what makes the pace of today most like the pace of then.
+        pace, raw, skipped = self._pace(self._last, done, self._sure)
         silent = now - self._last
-        within = min(silent, step)
-        slowest = now / max(self._sure + within, 0.01)
-        fastest = now / max(done + within, 0.01)
-        pace = min(max(1.0, fastest), slowest)
-        share = (done + within) / self.total
-        pace = math.exp(math.log(pace) * share / (share + PACE_TRUST))
         overdue = max(0.0, silent - step * pace)
-        left = pace * max(0.0, ahead - min(silent / pace, step))
-        return left + OVERDUE * overdue, pace, overdue
+        if overdue:
+            pace, raw, skipped = self._pace(now, done + step, self._sure + step)
+            left = pace * (ahead - step) + OVERDUE * overdue
+        else:
+            left = pace * ahead - silent
+        share = done / self.total
+        left *= 1.0 - min(skipped, missing) * share / (share + SKIP_DOUBT)
+        return left, raw, overdue
 
 
 def usable(runs):
@@ -94,11 +124,29 @@ def usable(runs):
     return [r for r in runs if r.code == 0 or r.took >= 0.8 * typical]
 
 
+def middle(pairs):
+    """Weighted median, between the two nearest values. One odd run does not move it much."""
+    pairs = sorted(pairs)
+    half, below, last = sum(w for _, w in pairs) / 2, 0.0, None
+    for value, weight in pairs:
+        centre = below + weight / 2
+        if centre >= half:
+            if last is None:
+                return value
+            return last[0] + (value - last[0]) * (half - last[1]) / (centre - last[1])
+        below += weight
+        last = value, centre
+    return last[0]
+
+
 class Estimator:
     def __init__(self, runs):
         runs = usable(runs)
         self.references = [Reference(run, run.likeness * RECENCY ** age)
                            for age, run in enumerate(reversed(runs))]
+        for one, other in zip(self.references, self.references[1:]):
+            one.compare_order(other)
+            other.compare_order(one)
         self.seen = 0
 
     def see(self, marks, now):
@@ -115,13 +163,15 @@ class Estimator:
         for r in self.references:
             left, pace, overdue = r.remaining(now)
             fit = ((r.found + 1) / (best + 1)) ** 2
-            fit *= math.exp(-2 * math.log(pace) ** 2)
+            fit *= math.exp(-PACE_FIT * math.log(pace) ** 2)
             fit *= math.exp(-3 * overdue / r.total)
             answers.append((left, r.weight * fit + 1e-12, overdue, r))
+        left = middle([(a[0], a[1]) for a in answers])
+        usual = middle([(a[3].total, a[1]) for a in answers])
         weight = sum(a[1] for a in answers)
-        left = sum(a[0] * a[1] for a in answers) / weight
-        usual = sum(a[3].total * a[1] for a in answers) / weight
-        late = all(a[2] > 0.1 * a[3].total for a in answers) and now > usual
+        # Late means: everything we know of is done, and still it goes on.
+        work = middle([(a[0] - OVERDUE * a[2], a[1]) for a in answers])
+        late = now > 1.03 * usual + 0.5 and work < 0.05 * usual
         spread = math.sqrt(sum(a[1] * (a[0] - left) ** 2 for a in answers) / weight)
         margin = 1.3 * spread + 0.1 * left + 0.25 * usual / (1 + len(answers))
         return Estimate(left, max(0.0, left - margin), left + margin, late, usual,

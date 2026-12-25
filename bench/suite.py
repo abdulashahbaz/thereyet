@@ -18,7 +18,7 @@ PY = str(WORK / ("pv/Scripts/python.exe" if WINDOWS else "pv/bin/python"))
 BIN = str(Path(PY).parent)
 ENV = {
     "npm_config_cache": str(WORK / "npm-cache"), "npm_config_audit": "false",
-    "npm_config_fund": "false", "npm_config_update_notifier": "false",
+    "npm_config_fund": "false", "npm_config_update_notifier": "false", "npm_config_package_lock": "true",
     "PIP_CACHE_DIR": str(WORK / "pip-cache"), "PIP_DISABLE_PIP_VERSION_CHECK": "1",
     "DENO_DIR": str(WORK / "deno-cache"), "ZIG_GLOBAL_CACHE_DIR": str(WORK / "zig-cache"),
     "NINJA_STATUS": "[%f/%t %P eta %W] ", "PATH": BIN + os.pathsep + os.environ["PATH"],
@@ -126,14 +126,19 @@ COMMANDS = {
     "npm-ci": Command(WORK / "express", ["npm", "ci"], cached("npm-cache")),
     "npm-test": Command(WORK / "express", ["npm", "test"],
                         edited(hide("express/test", "[a-r]*.js", 3), show("express/test"))),
-    "eslint": Command(WORK / "express", ["npm", "run", "lint"], STEADY),
+    "eslint": Command(WORK / "dayjs", npx("eslint", "--rule=linebreak-style:0", "src", "test",
+                                          "build"), STEADY),
     "pipeline": Command(WORK / "express", ["npm ci && npm run lint && npm test"],
                         cached("npm-cache")),
-    "jest": Command(WORK / "dayjs", npx("jest", "--coverage=false"), plan(
-        ("cold cache", lambda: subprocess.run("npx jest --clearCache", shell=True)), "usual",
+    # One test of the time zones depends on the zone of the computer, so that file is left out.
+    "jest": Command(WORK / "dayjs", npx("jest", "--coverage=false", "--cacheDirectory",
+                                        str(WORK / "jest-cache"), "--testPathIgnorePatterns",
+                                        "plugin.timezone"), plan(
+        ("cold cache", remove("jest-cache")), "usual",
         "usual", SLOW, ("changed", hide("dayjs/test/plugin", "*.test.js", 3)),
         ("usual", show("dayjs/test/plugin")), SLOW, "usual", "usual")),
-    "rollup-build": Command(WORK / "dayjs", ["npm", "run", "babel"], STEADY),
+    "rollup-build": Command(WORK / "dayjs", npx("cross-env", "BABEL_ENV=build", "node",
+                                                "build"), STEADY),
     "validator-test": Command(WORK / "validator.js", ["npm", "test"],
                               edited(hide("validator.js/test/validators", "*.test.js", 2),
                                      show("validator.js/test/validators"))),
@@ -258,9 +263,10 @@ def setup():
         do(sys.executable, "-m", "venv", "pv")
     do(PY, "-m", "pip", "install", "-q", "pytest", "pytest-xdist", "mypy", "sphinx", "ninja",
        "cmake", "ziglang", "numpy", "pylint", "-e", "./click", "-e", "./flask",
-       "pallets-sphinx-themes", "sphinxcontrib-log-cabinet", "sphinx-tabs", "myst-parser")
+       "asgiref", "pallets-sphinx-themes", "sphinxcontrib-log-cabinet", "sphinx-tabs", "myst-parser")
     for folder in ("express", "dayjs", "validator.js"):
         do("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", folder=WORK / folder)
+    do("npm", "install", "--package-lock-only", "--package-lock=true", folder=WORK / "express")
 
 
 if __name__ == "__main__":

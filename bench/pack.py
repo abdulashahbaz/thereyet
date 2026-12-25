@@ -65,7 +65,7 @@ def numbers_out(text):
 
 
 def events_of(run):
-    stream, out = Stream(), []
+    stream, out = Stream(40), []
     for t, data in run["chunks"]:
         out += [(t, soft, text) for text, soft in stream.feed(base64.b64decode(data))]
     return out + [(run["took"], soft, text) for text, soft in stream.finish()]

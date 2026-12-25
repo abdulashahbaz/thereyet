@@ -11,7 +11,7 @@ ANSI = re.compile(
     rb"\x1b(?:\[([0-?]*)[ -/]*([@-~])"        # CSI, for example a colour or a cursor move
     rb"|\][^\x07\x1b]*(?:\x07|\x1b\\)"        # OSC, for example a window title
     rb"|[PX^_][^\x1b]*\x1b\\"                 # DCS and friends
-    rb"|([ -/]*[0-~]))"                       # short ones, for example "save cursor"
+    rb"|([ -/]*[0-OQ-WYZ\\`-~]))"                     # short ones, for example "save cursor"
     rb"|(\r?\n|\r)")
 MAX_ESCAPE = 4096
 
@@ -26,11 +26,13 @@ class Stream:
     line shows up depends on the clock and not on the work, so only its first sight counts.
     """
 
-    def __init__(self):
+    def __init__(self, rows=24):
         self._rest = b""            # bytes of an escape sequence that has not ended yet
         self._line = bytearray()
+        self._rows = self._row = rows
         self._up = 0                # how many rows above the newest one we are painting
         self._overwritten = False
+        self._return = False
         self.lines = 0
         self.alternate = False      # a full screen program such as vim is running
         self.saved = False          # the program has parked the cursor and will come back to it
@@ -41,8 +43,11 @@ class Stream:
         self.partial = _cuts_character(data)
         if self.lines > FULL_LINES:
             return self._count(data)
-        data = self._rest + data
+        data = self._rest + (b"\r" if self._return else b"") + data
         self._rest = b""
+        self._return = data.endswith(b"\r")         # "\n" may follow in the next chunk
+        if self._return:
+            data = data[:-1]
         out, at = [], 0
         for m in ANSI.finditer(data):
             self._line += data[at:m.start()]
@@ -95,6 +100,7 @@ class Stream:
         else:
             self._overwritten = False
             self._up = max(0, self._up - 1)
+            self._row = min(self._row + 1, self._rows)
             self.lines += 1
         if text:
             out.append((text[:MAX_LINE], soft))
@@ -102,9 +108,11 @@ class Stream:
     def _csi(self, params, final, out):
         if final in b"AF":                                   # cursor up
             self._end_piece(out)
-            self._up += int(params) if params.isdigit() else 1
+            self._go_up(int(params) if params.isdigit() else 1)
         elif final in b"Hf":                                 # cursor to an absolute place
             self._end_piece(out)
+            row = params.split(b";")[0]
+            self._go_up(self._row - (int(row) if row.isdigit() else 1))
         elif final == b"C":                                  # cursor right, used for spaces
             self._line += b" "
         elif final == b"G" or (final == b"K" and params == b"2"):
@@ -112,6 +120,8 @@ class Stream:
             self._overwritten = True
         elif final == b"r" or (final == b"J" and params in (b"", b"0", b"2", b"3")):
             self.disturbed = True
+            if params == b"2":
+                self._row, self._up = 1, 0
         elif final == b"s":
             self.saved = True
         elif final == b"u":
@@ -119,6 +129,10 @@ class Stream:
         elif final in b"hl" and params in (b"?1049", b"?1047", b"?47"):
             self.alternate = final == b"h"
             self.disturbed = True
+
+    def _go_up(self, rows):
+        self._row = max(1, self._row - rows)
+        self._up = max(0, self._up + rows)
 
     def _end_piece(self, out):
         text = bytes(self._line[:MAX_LINE * 4]).decode("utf-8", "replace").strip()
@@ -154,7 +168,7 @@ VOLATILE = [
     re.compile(r"(?i)(?<=[\\/]tmp[\\/])[^\s\"':;,)]+|(?<=[\\/]temp[\\/])[^\s\"':;,)]+"),
 ]
 NOISE = re.compile("[\u2800-\u28ff\u2588-\u258f\u2500-\u257f]+")       # spinners, drawn bars
-REPEATS = re.compile(r"([^\w\s])\1{2,}")
+REPEATS = re.compile(r"([^\w\s])\1+")
 SPACE = re.compile(r"\s+")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 COUNTER = re.compile(r"(?<![\w.,:-])(\d+)(?:\s?(/|of)\s?(\d+)|(?:\.\d+)?\s?(%))?(?![\w:-]|[.,]\d)")

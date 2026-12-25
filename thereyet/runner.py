@@ -31,6 +31,7 @@ class Runner:
         self._resized = False
         self.interrupted = False
         self.bar = None
+        self.trouble = None         # the last mistake on our side, shown with THEREYET_DEBUG
 
     def run(self):
         """Returns (exit code, seconds)."""
@@ -97,9 +98,16 @@ class Runner:
         while not done.wait(TICK):
             if self.bar:
                 with self._lock:
-                    self._follow_size(child)
-                    self.bar.tick(time.monotonic() - self.started)
+                    self._ours(self._follow_size, child)
+                    self._ours(self.bar.tick, time.monotonic() - self.started)
         return result[0]
+
+    def _ours(self, function, *args):
+        """A mistake in the bar or in the learning must never cost the user the command."""
+        try:
+            return function(*args)
+        except Exception as error:
+            self.trouble = error
 
     def _follow_size(self, child):
         if self._resized or sys.platform == "win32":
@@ -119,7 +127,7 @@ class Runner:
                 reader.join(0.005)
 
     def _copy(self, source, target):
-        stream = Stream()
+        stream = Stream(self._terminal.child_size()[1] if target is None else 24)
         while True:
             data = self._child.read(source)
             if not data:
@@ -127,27 +135,29 @@ class Runner:
             self._last_output = now = time.monotonic()
             try:
                 if target is None:
-                    lines = self._to_screen(data, stream)
+                    self._to_screen(data, stream, now - self.started)
                 else:
                     system.write_output(target, data)
-                    lines = stream.feed(data)
+                    self._ours(self._learn, now - self.started, stream, data)
             except OSError:             # whoever read our output has gone, so tell the command
                 self._child.close_source(source)
                 break
-            if lines:
-                self._on_lines(now - self.started, lines)
-        self._on_lines(time.monotonic() - self.started, stream.finish())
+        self._ours(self._on_lines, time.monotonic() - self.started, stream.finish())
 
-    def _to_screen(self, data, stream):
+    def _to_screen(self, data, stream, seconds):
         with self._lock:
             data, answer = self._terminal.answer(data)
             if answer:
                 self._child.write_input(answer)
             self._terminal.write(data)
-            lines = stream.feed(data)
+            self._ours(self._learn, seconds, stream, data)
             if self.bar:
-                self.bar.after_output(stream)
-            return lines
+                self._ours(self.bar.after_output, stream)
+
+    def _learn(self, seconds, stream, data):
+        lines = stream.feed(data)
+        if lines:
+            self._on_lines(seconds, lines)
 
     def _forward_input(self):
         while True:

@@ -80,8 +80,11 @@ def _run(argv, quiet):
                 if reason:
                     print("yet: " + reason, file=sys.stderr, flush=True)
             session.end(code, seconds, runner.interrupted)
-        except OSError as error:
-            print("yet: could not remember this run: %s" % error, file=sys.stderr)
+        except Exception as error:      # the command is done, its exit code must get through
+            if sys.stderr.isatty():
+                print("yet: could not remember this run: %s" % error, file=sys.stderr)
+        if runner.trouble and os.environ.get("THEREYET_DEBUG"):
+            print("yet: %r" % runner.trouble, file=sys.stderr)
     elif sys.stderr.isatty():
         print("yet: cannot remember runs: %s" % reason, file=sys.stderr)
     sys.stderr.flush()
