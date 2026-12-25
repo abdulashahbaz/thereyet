@@ -23,8 +23,8 @@ def test_no_piece_of_the_output_is_stored(script, own_memory):
             assert word.encode() not in stored, word
 
 
-def test_a_guess_cannot_be_confirmed():
-    """24 bits: among a million guesses about as many fit by accident as there are milestones."""
+def test_fingerprints_are_stable_and_short():
+    """24 bits are enough to tell lines apart, and too few to search for a long unknown text."""
     from thereyet.lines import Milestones
     marks = Milestones(b"k" * 32)
     true = marks.fingerprint("n1 password: hunter2")
@@ -38,6 +38,8 @@ def test_labels_leave_out_what_could_be_a_secret():
     assert label(["mysql", "-psecret", "db"]) == "mysql ..."
     assert label(["python", __file__]) == "python test_history.py"
     assert label(["curl", "https://user:pw@host/x?token=1"]) == "curl ..."
+    assert label(["TOKEN=abc ./deploy now"]) == "deploy now"
+    assert label(["TOKEN=abc"]) == "?"
 
 
 def test_round_trip_and_limits(tmp_path):

@@ -39,8 +39,9 @@ machine is busy, the cache is warm, a step is skipped, there are more tests. So 
    today compared with then? Were steps left out, or did their lines only get new names? Are lines
    out of order because tests run in parallel? How far they usually are out of order is learned as well.
 3. **The answers are weighed.** Runs that resemble today's run count more: the same lines, the same
-   speed, recent, and no step that should have come long ago. The result is the weighted median, so one strange run does no harm.
-   When the answers are far apart you see a range ("20 to 45 s left") and not a false number.
+   speed, recent, and no step that should have come long ago. The result is the weighted median, so
+   one strange run does little harm. When the answers are far apart you see a range ("20 to 45 s
+   left") and not a false number.
 
 It says what it does not know. The first run says "learning". A command with new arguments goes by
 its nearest relative in the same folder and says so. When everything known is done and the command
@@ -54,8 +55,9 @@ shorter and runs in a pseudo terminal, so it behaves as always.
 No output, ever. A run is kept as fingerprints of 24 bits with a time next to each. They are made
 with a random key that never leaves your computer. Next to them stand the folder, the name of the
 program and up to three plain words such as `run build`. Everything that looks like an option, a value
-or an address is replaced by `...`. [A test](tests/test_history.py) runs a command that prints
-passwords and then reads every byte that was written. The last ten runs of each command are kept, up
+or an address becomes `...` there, and is only kept as a fingerprint to find similar commands. [A test](tests/test_history.py) runs a command that prints
+passwords and then reads every byte that was written. (Somebody who has this folder with the key could
+still test a guess: "was this very line printed?") The last ten runs of each command are kept, up
 to about 100 KB, in `%LOCALAPPDATA%\thereyet`, `~/Library/Application Support/thereyet` or
 `~/.local/share/thereyet`.
 
@@ -93,9 +95,9 @@ matching as well (rewritten from their source, so the numbers are mine and not t
 | [progress](https://github.com/Xfennec/progress) | `cp`, `mv`, `dd`, `tar`, `gzip` and others that read files | position in the open file | not touched; Linux, FreeBSD, macOS |
 | [ProgressLine](https://github.com/kattouf/ProgressLine) | any | shows activity, no time left | folded into one line; macOS and Linux |
 
-Tools with a bar of their own ([ninja](https://ninja-build.org/manual.html), pytest, downloads) know
-their plan and not how long each part takes. `yet` helps most with everything else, and with lines
-that run five tools one after the other.
+Some tools count their own work, and [ninja](https://ninja-build.org/manual.html) even predicts its
+remaining time since 1.12. `yet` is for everything else, and for lines that run five tools one after
+the other.
 
 ## Why Python?
 

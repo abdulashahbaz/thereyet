@@ -138,7 +138,8 @@ COMMANDS = {
         "usual", SLOW, ("changed", hide("dayjs/test/plugin", "*.test.js", 3)),
         ("usual", show("dayjs/test/plugin")), SLOW, "usual", "usual")),
     "rollup-build": Command(WORK / "dayjs", npx("cross-env", "BABEL_ENV=build", "node",
-                                                "build"), STEADY),
+                                                "build"), plan(     # one core would take 10 minutes
+        "usual", "usual", SLOW, "usual", "usual", "usual", SLOW, "usual")),
     "validator-test": Command(WORK / "validator.js", ["npm", "test"],
                               edited(hide("validator.js/test/validators", "*.test.js", 2),
                                      show("validator.js/test/validators"))),

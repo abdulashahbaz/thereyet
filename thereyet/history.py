@@ -30,7 +30,10 @@ def data_folder():
 def label(argv):
     """A name to show. Arguments can hold secrets, so only plain words are kept."""
     words = " ".join(argv).split() if len(argv) == 1 else list(argv)
-    out = [re.split(r"[\\/]", words[0])[-1][:30] if words else "?"]
+    while len(words) > 1 and re.match(r"\w+=", words[0]):       # TOKEN=secret ./deploy
+        words.pop(0)
+    program = re.split(r"[\\/]", words[0])[-1][:30] if words else ""
+    out = [program if re.fullmatch(r"[\w.+-]+", program) else "?"]
     for word in words[1:]:
         if re.search(r"[\\/]", word) and os.path.exists(word):
             word = re.split(r"[\\/]", word.rstrip("\\/"))[-1]
