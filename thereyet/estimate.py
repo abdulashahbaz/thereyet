@@ -11,7 +11,7 @@ from collections import deque, namedtuple
 # usual: how long the command normally takes. matched: share of the output that was recognised.
 Estimate = namedtuple("Estimate", "remaining low high late usual matched")
 
-RECENCY = 0.85          # weight of a run compared with the one after it
+RECENCY = 0.9           # weight of a run compared with the one after it
 PACE_DOUBT = 0.1        # share of the work after which the measured pace counts for half
 SKIP_DOUBT = 0.15       # the same for the share of steps that are skipped today
 OVERDUE = 0.25          # expected extra wait per second that a step has been late

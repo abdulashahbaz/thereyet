@@ -198,7 +198,7 @@ COMMANDS = {
                                  if WINDOWS else "pv/lib"], STEADY),
     "deno-cache": Command(WORK, ["deno", "cache", "--node-modules-dir=none", "npm:express@5",
                                  "npm:webpack@5", "npm:vite@6", "npm:typescript@5", "npm:eslint@9"],
-                          cached("deno-cache")),
+                          STEADY, before_each=remove("deno-cache")),
     "copy": Command(WORK, ["xcopy", "express", "copied", "/E", "/I", "/Y", "/D"] if WINDOWS else
                     ["cp", "-rv", "express", "copied"], plan(
         "usual", "usual", SLOW, "usual", ("mostly there already", lambda: shutil.copytree(
