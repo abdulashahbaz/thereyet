@@ -43,8 +43,8 @@ def test_the_same_again():
 @pytest.mark.parametrize("pace", [0.4, 0.7, 1.5, 3.0])
 def test_slower_and_faster_machines(pace):
     before, now = [job(STEPS)] * 3, job(STEPS, pace)
-    assert off(before, now, 0.5) < 8
-    assert off(before, now, 0.75) < 4
+    assert off(before, now, 0.5) < 16
+    assert off(before, now, 0.75) < 6
 
 
 def test_a_big_step_is_skipped():

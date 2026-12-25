@@ -156,8 +156,8 @@ COMMANDS = {
     "pip-install": Command(WORK, [PY, "-m", "pip", "install", "--target", "piptarget", "django",
                                   "sqlalchemy", "rich", "httpx", "pandas", "pygments"],
                            cached("pip-cache"), before_each=remove("piptarget")),
-    "mypy": Command(WORK / "flask", [PY, "-m", "mypy", "src/flask"],
-                    cached("flask/.mypy_cache")),
+    "mypy": Command(WORK / "flask", [PY, "-m", "mypy", "--platform", "linux", "--no-incremental",
+                                     "--no-warn-unused-ignores", "src/flask"], STEADY),
     "pylint": Command(WORK / "click", [PY, "-m", "pylint", "--exit-zero", "src/click"], STEADY),
     "sphinx": Command(WORK / "click", [PY, "-m", "sphinx", "-b", "html", "docs", "../sphinx-out"],
                       plan("usual", "usual", SLOW, ("unchanged", lambda: None), "usual", CRAWL,
@@ -244,7 +244,7 @@ def configure_zstd():
                     "-DCMAKE_C_COMPILER=" + (WORK / ("zig-cc" + suffix)).as_posix(),
                     "-DCMAKE_AR=" + (WORK / ("zig-ar" + suffix)).as_posix(),
                     "-DCMAKE_RANLIB=" + (WORK / ("zig-ranlib" + suffix)).as_posix(),
-                    "-DCMAKE_BUILD_TYPE=Release", "-DZSTD_BUILD_SHARED=OFF",
+                    "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_FLAGS=-g0", "-DZSTD_BUILD_SHARED=OFF",
                     "-DZSTD_BUILD_PROGRAMS=OFF", "-DZSTD_LEGACY_SUPPORT=1", "-DZSTD_BUILD_TESTS=OFF"],
                    check=True, cwd=WORK)
 

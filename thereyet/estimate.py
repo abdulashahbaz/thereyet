@@ -12,11 +12,11 @@ from collections import deque, namedtuple
 Estimate = namedtuple("Estimate", "remaining low high late usual matched")
 
 RECENCY = 0.85          # weight of a run compared with the one after it
-PACE_DOUBT = 0.15       # share of the work after which the measured pace counts for half
+PACE_DOUBT = 0.1       # share of the work after which the measured pace counts for half
 SKIP_DOUBT = 0.15       # the same for the share of steps that are skipped today
 OVERDUE = 0.25          # expected extra wait per second that a step has been late
 LATENESS_WINDOW = 8
-PACE_FIT = 2.5          # how much a run at another pace loses in weight
+PACE_FIT = 1.5          # how much a run at another pace loses in weight
 NEARBY = 0.15           # a line that does not come may be missing today, so allow for the next
 
 
@@ -93,10 +93,8 @@ class Reference:
             return 1.0, 1.0, 0.0
         pace = min(max(1.0, now / done), now / max(sure, 0.01))
         skipped = max(0.0, 1.0 - now / pace / done)
-        # A pace that is far from normal is no accident, so it is trusted earlier.
         share = done / self.total
-        doubt = PACE_DOUBT / (1.0 + (math.log(pace) / 0.3) ** 2)
-        return pace ** (share / (share + doubt)), pace, skipped
+        return pace ** (share / (share + PACE_DOUBT)), pace, skipped
 
     def remaining(self, now):
         """Returns (seconds left, measured pace, seconds that the current step is overdue)."""
