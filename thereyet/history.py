@@ -8,7 +8,6 @@ import hashlib
 import json
 import os
 import re
-import secrets
 import sys
 import time
 from pathlib import Path
@@ -89,7 +88,7 @@ class History:
                 return key
         except OSError:
             pass
-        key = secrets.token_bytes(32)
+        key = os.urandom(32)
         self.folder.mkdir(parents=True, exist_ok=True)
         _write(path, key)
         return key
@@ -160,7 +159,7 @@ def _runs(entry, likeness):
 
 def _write(path, data):
     """Writes a new file next to the old one and swaps them, so a crash cannot leave half a file."""
-    temporary = path.with_name("%s.%s.tmp" % (path.name, secrets.token_hex(6)))
+    temporary = path.with_name("%s.%s.tmp" % (path.name, os.urandom(6).hex()))
     temporary.write_bytes(data)
     if os.name == "posix":
         temporary.chmod(0o600)

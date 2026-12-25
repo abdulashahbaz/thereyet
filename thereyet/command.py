@@ -1,6 +1,5 @@
 """From the words after `yet` to something the system can start."""
 import os
-import shutil
 import subprocess
 import sys
 
@@ -17,6 +16,7 @@ def resolve(argv):
     if len(argv) == 1 and len(argv[0].split()) > 1 and not os.path.exists(argv[0]):
         return _shell(argv[0])
     if sys.platform != "win32":
+        import shutil                   # slow to load, and Windows does not need it
         if not shutil.which(argv[0]):
             raise NotFound(_not_found(argv[0]))
         return list(argv)

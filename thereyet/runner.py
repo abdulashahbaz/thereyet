@@ -29,6 +29,7 @@ class Runner:
         self._lock = threading.Lock()
         self._last_output = 0.0
         self._resized = False
+        self._child = None
         self.interrupted = False
         self.bar = None
         self.trouble = None         # the last mistake on our side, shown with THEREYET_DEBUG
@@ -73,11 +74,13 @@ class Runner:
     def _handle_signals(self):
         def interrupt(number, frame):
             self.interrupted = True
-            self._child.interrupt()
+            if self._child:
+                self._child.interrupt()
 
         def pass_on(number, frame):
             self.interrupted = True
-            self._child.send_signal(number)
+            if self._child:
+                self._child.send_signal(number)
 
         signal.signal(signal.SIGINT, interrupt)
         signal.signal(signal.SIGTERM, pass_on)

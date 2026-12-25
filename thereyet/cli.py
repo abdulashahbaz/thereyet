@@ -19,6 +19,7 @@ HELP = """yet: a progress bar for any command, learned from its earlier runs
   yet --forget npm test       forget one command in this folder
   yet --forget --all          forget everything
   yet --quiet npm test        learn, but show no bar
+  yet --bell npm test         ring the terminal bell at the end
   yet --help, yet --version
 
 Nothing of the output is ever stored, only keyed 24 bit fingerprints of lines and their times.
@@ -27,9 +28,9 @@ They are in %s"""
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    quiet = False
-    if argv[:1] == ["--quiet"] and len(argv) > 1:
-        quiet, argv = True, argv[1:]
+    options = set()
+    while len(argv) > 1 and argv[0] in ("--quiet", "--bell"):
+        options.add(argv.pop(0))
     if not argv or argv[0] in ("--help", "-h"):
         from .history import data_folder
         return _say(HELP % data_folder())
@@ -46,10 +47,10 @@ def main(argv=None):
     elif argv[0].startswith("-"):
         print("yet: unknown option %s. Try yet --help" % argv[0], file=sys.stderr)
         return 2
-    return _run(argv, quiet)
+    return _run(argv, options)
 
 
-def _run(argv, quiet):
+def _run(argv, options):
     try:
         resolved = resolve(argv)
     except NotFound as error:
@@ -62,7 +63,7 @@ def _run(argv, quiet):
         session, reason = None, error
 
     def make_bar(terminal):
-        if quiet or session is None or os.environ.get("TERM") == "dumb":
+        if "--quiet" in options or session is None or os.environ.get("TERM") == "dumb":
             return None
         return Bar(terminal, session.view, color="NO_COLOR" not in os.environ,
                    taskbar=_knows_taskbar())
@@ -73,6 +74,8 @@ def _run(argv, quiet):
     except OSError as error:
         print("yet: cannot start %s: %s" % (argv[0], error), file=sys.stderr)
         return 126
+    if "--bell" in options and sys.stderr.isatty():
+        print(end="\a", file=sys.stderr, flush=True)
     if session:
         try:
             if runner.bar and code == 0:

@@ -97,3 +97,9 @@ def test_quiet_learns_without_a_bar(window, script, own_memory):
     assert not result.bars()
     entry = json.loads(next(own_memory.glob("*.json")).read_text("utf-8"))
     assert len(entry["runs"]) == 1
+
+
+def test_bell_at_the_end(window, script):
+    argv = script("print('done')")
+    assert b"\x07" not in window(YET + argv).output().split(b"done")[-1]
+    assert b"\x07" in window(YET[:3] + ["--bell"] + argv).output().split(b"done")[-1]
