@@ -36,6 +36,7 @@ def test_labels_leave_out_what_could_be_a_secret():
     assert label(["npm", "run", "build"]) == "npm run build"
     assert label([r"C:\tools\python.exe", "train.py", "--key", "abc"]) == "python.exe train.py ..."
     assert label(["mysql", "-psecret", "db"]) == "mysql ..."
+    assert label(["python", __file__]) == "python test_history.py"
     assert label(["curl", "https://user:pw@host/x?token=1"]) == "curl ..."
 
 

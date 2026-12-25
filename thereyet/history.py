@@ -32,6 +32,8 @@ def label(argv):
     words = " ".join(argv).split() if len(argv) == 1 else list(argv)
     out = [re.split(r"[\\/]", words[0])[-1][:30] if words else "?"]
     for word in words[1:]:
+        if re.search(r"[\\/]", word) and os.path.exists(word):
+            word = re.split(r"[\\/]", word.rstrip("\\/"))[-1]
         plain = re.fullmatch(r"[A-Za-z][A-Za-z:._/-]{0,30}", word)
         if plain and len(out) < 4 and out[-1] != "...":
             out.append(word)

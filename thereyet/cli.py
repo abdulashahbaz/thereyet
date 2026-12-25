@@ -114,7 +114,8 @@ def _list(history):
         print("%-32s %2d runs  usually %-10s %s" % (
             entry["command"], len(entry["runs"]), clock(sorted(took)[len(took) // 2]), entry["folder"]))
     size = sum(e["path"].stat().st_size for e in entries)
-    return _say("\n%d commands, %.0f KB in %s" % (len(entries), size / 1024, history.folder))
+    return _say("\n%d command%s, %.0f KB in %s" % (
+        len(entries), "" if len(entries) == 1 else "s", size / 1024, history.folder))
 
 
 def _forget(history, argv):
@@ -139,18 +140,23 @@ def _last(history):
     run = runs[-1]
     earlier = [r for r in runs[:-1] if r.code == 0]
     ago = clock(max(0, time.time() - run.at))
-    print("%s, %s ago: %s%s" % (entry["command"], ago, clock(run.took),
+    print("%s, %s ago: %s%s" % (entry["command"], ago, _fine(run.took),
                                 "" if run.code == 0 else ", exit code %d" % run.code))
     if not earlier:
         return _say("There is no earlier run to compare it with.")
     usual = sorted(r.took for r in earlier)[len(earlier) // 2]
-    print("usually %s, so %s %s" % (clock(usual), clock(abs(run.took - usual)),
-                                    "slower" if run.took > usual else "faster"))
+    off = run.took - usual
+    print("usually %s, %s" % (_fine(usual), "so nothing special" if abs(off) < max(0.5, 0.05 * usual)
+                              else "so %s %s" % (_fine(abs(off)), "slower" if off > 0 else "faster")))
     steps = [s for s in compare(run, earlier) if abs(s.now - s.usual) >= max(0.5, 0.03 * usual)]
     if steps:
         print("\n  when in the run          took        usually")
         for s in sorted(sorted(steps, key=lambda s: -abs(s.now - s.usual))[:6], key=lambda s: s.start):
             print("  %-22s   %-10s  %-10s %s" % (
-                "%s to %s" % (clock(s.start), clock(s.end)), clock(s.now), clock(s.usual),
-                "%+d s" % round(s.now - s.usual)))
+                "%s to %s" % (_fine(s.start), _fine(s.end)), _fine(s.now), _fine(s.usual),
+                "%+.1f s" % (s.now - s.usual)))
     return 0
+
+
+def _fine(seconds):
+    return "%.1f s" % seconds if seconds < 20 else clock(seconds)

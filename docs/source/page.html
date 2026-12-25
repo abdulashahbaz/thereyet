@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: plex; src: url(fonts/ibm-plex-mono-latin-400-normal.woff2); font-weight: 400 }
+  @font-face { font-family: plex; src: url(fonts/ibm-plex-mono-latin-600-normal.woff2); font-weight: 600 }
+  @font-face { font-family: brico; src: url(fonts/bricolage-grotesque-latin-500-normal.woff2); font-weight: 500 }
+  @font-face { font-family: brico; src: url(fonts/bricolage-grotesque-latin-700-normal.woff2); font-weight: 700 }
+  body { margin: 0 }
+  canvas { display: block }
+</style>
+<canvas></canvas>
+<script>
+const PAPER = "#ece6da", INK = "#1d211f", SOFT = "#6d6a60", SCREEN = "#171b1a"
+const NAMES = { default: "#d6d8d0", black: "#171b1a", red: "#e5735f", green: "#8fbf6a", brown: "#e0b04c",
+  blue: "#6aa5d8", magenta: "#c58fc0", cyan: "#5fb8b0", white: "#d6d8d0", brightblack: "#7a807a",
+  brightred: "#f08a76", brightgreen: "#a6d47f", brightbrown: "#f0c767", brightblue: "#86bbe8",
+  brightmagenta: "#d8a8d3", brightcyan: "#7fd0c8", brightwhite: "#ffffff" }
+const canvas = document.querySelector("canvas"), c = canvas.getContext("2d")
+
+function colour(name) { return NAMES[name] || (/^[0-9a-f]{6}$/.test(name) ? "#" + name : NAMES.default) }
+
+// The lines of the bar are drawn as shapes, so that they look the same in every font.
+function glyph(ch, x, y, cw, ch_, size) {
+  const mid = Math.round(y + ch_ / 2), thick = Math.round(size / 4)
+  if (ch === "\u2501") c.fillRect(x, mid - thick / 2, cw + .5, thick)
+  else if (ch === "\u2578") c.fillRect(x, mid - thick / 2, cw / 2, thick)
+  else if (ch === "\u2508") { c.fillRect(x + 1, mid - 1, 2, 2); c.fillRect(x + cw / 2 + 1, mid - 1, 2, 2) }
+  else return false
+  return true
+}
+
+function terminal(rows, left, top, size, cw, rh) {
+  c.textBaseline = "middle"
+  rows.forEach((spans, y) => {
+    let x = 0
+    for (const [text, fg, bold, reverse] of spans) {
+      const chars = [...text]
+      c.font = `${bold ? 600 : 400} ${size}px plex, "Segoe UI Symbol"`
+      if (reverse) { c.fillStyle = colour(fg); c.fillRect(left + x * cw, top + y * rh, chars.length * cw, rh) }
+      c.fillStyle = reverse ? SCREEN : colour(fg)
+      for (const ch of chars) {
+        if (ch !== " " && !glyph(ch, left + x * cw, top + y * rh, cw, rh, size))
+          c.fillText(ch, left + x * cw, top + y * rh + rh / 2 + 1)
+        x++
+      }
+    }
+  })
+}
+
+function pane(x, y, w, h) {
+  c.fillStyle = SCREEN
+  c.beginPath(); c.roundRect(x, y, w, h, 7); c.fill()
+}
+
+function size(w, h, scale = 1) {
+  canvas.width = w * scale; canvas.height = h * scale
+  canvas.style.width = w + "px"
+  c.setTransform(scale, 0, 0, scale, 0, 0)
+  c.fillStyle = PAPER; c.fillRect(0, 0, w, h)
+}
+
+const words = (text, x, y, font, color, align = "left") => {
+  c.font = font; c.fillStyle = color; c.textAlign = align; c.textBaseline = "alphabetic"
+  c.fillText(text, x, y); c.textAlign = "left"
+}
+
+// --- the animation ---------------------------------------------------------------------------
+const W = 900, H = 544
+function demo({ first, second, titles, verdict }) {
+  size(W, H)
+  const rows = first.length, rh = 20, high = rows * rh + 20
+  ;[first, second].forEach((screen, i) => {
+    const top = 14 + i * (high + 46)
+    words(titles[i][0], 20, top + 19, "700 20px brico", INK)
+    const after = 20 + c.measureText(titles[i][0]).width + 12
+    words(titles[i][1], after, top + 19, "500 17px brico", SOFT)
+    if (i && verdict) words(verdict, W - 20, top + 19, "500 17px brico", "#0f7f6c", "right")
+    pane(14, top + 30, W - 28, high)
+    terminal(screen, 32, top + 40, 15, 9.09, rh)
+  })
+}
+
+// --- the picture for links --------------------------------------------------------------------
+function social({ command, bar }) {
+  size(1280, 640)
+  words("Are we there", 84, 178, "700 118px brico", INK)
+  words("yet?", 84, 292, "700 118px brico", INK)
+  pane(84, 348, 1112, 150)
+  terminal([[["$ ", "brightblack", false, false], [command, "white", false, false]], bar], 116, 366, 28, 16.8, 56)
+  words("A progress bar for any command, learned from its earlier runs.", 84, 566, "500 33px brico", INK)
+  words("thereyet", 1196, 178, "700 40px brico", "#0f7f6c", "right")
+}
+</script>

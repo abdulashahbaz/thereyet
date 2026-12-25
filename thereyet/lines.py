@@ -164,9 +164,9 @@ VOLATILE = [
     # hashes, ids, addresses
     re.compile(r"(?<![0-9a-zA-Z])(?:0x)?(?=[0-9a-fA-F-]*\d)(?=[0-9a-fA-F-]*[a-fA-F])[0-9a-fA-F-]{7,}(?![0-9a-zA-Z])"),
     re.compile(r"(?=[\w+=-]*\d)(?=[\w+=-]*[A-Za-z])[\w+=-]{24,}"),
-    # anything below a temporary folder
-    re.compile(r"(?i)(?<=[\\/]tmp[\\/])[^\s\"':;,)]+|(?<=[\\/]temp[\\/])[^\s\"':;,)]+"),
 ]
+# anything below a temporary folder
+TEMPORARY = re.compile(r"(?i)(?<=[\\/]tmp[\\/])[^\s\"':;,)]+|(?<=[\\/]temp[\\/])[^\s\"':;,)]+")
 NOISE = re.compile("[\u2800-\u28ff\u2588-\u258f\u2500-\u257f]+")       # spinners, drawn bars
 REPEATS = re.compile(r"([^\w\s])\1+")
 SPACE = re.compile(r"\s+")
@@ -176,8 +176,10 @@ COUNTER = re.compile(r"(?<![\w.,:-])(\d+)(?:\s?(/|of)\s?(\d+)|(?:\.\d+)?\s?(%))?
 
 def without_volatile(text):
     text = NOISE.sub(" ", text)
-    for pattern in VOLATILE:
-        text = pattern.sub("~", text)
+    text = TEMPORARY.sub("~", text)
+    if NUMBER.search(text):
+        for pattern in VOLATILE:
+            text = pattern.sub("~", text)
     return SPACE.sub(" ", REPEATS.sub(r"\1", text)).strip()
 
 
