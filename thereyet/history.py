@@ -34,10 +34,10 @@ def label(argv):
     out = [re.split(r"[\\/]", words[0])[-1][:30] if words else "?"]
     for word in words[1:]:
         plain = re.fullmatch(r"[A-Za-z][A-Za-z:._/-]{0,30}", word)
-        if plain and len(out) < 4 and out[-1] != "…":
+        if plain and len(out) < 4 and out[-1] != "...":
             out.append(word)
-        elif out[-1] != "…":
-            out.append("…")
+        elif out[-1] != "...":
+            out.append("...")
     return " ".join(out)
 
 

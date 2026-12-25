@@ -3,16 +3,17 @@
 The last row is taken out of the scrolling area, and the command is told that its terminal
 is one row shorter. So the command never writes there and we never write anywhere else.
 """
-import math
-import os
-import re
-import shutil
+from collections import namedtuple
 
 SAVE, RESTORE = "\x1b7", "\x1b8"
-RED_FREE = {"fill": "38;5;43", "rest": "38;5;240", "late": "38;5;214", "text": "0", "dim": "38;5;245"}
+FILL, REST, LATE, DIM, PLAIN = "38;5;43", "38;5;238", "38;5;214", "38;5;245", "0"
+
+# share: 0 to 1, or None while learning. late: the usual time is over, so no share is claimed.
+View = namedtuple("View", "share late text note")
 
 
 def clock(seconds):
+    """48 s, 1:20 min, 2:05 h"""
     seconds = max(0, int(round(seconds)))
     if seconds < 60:
         return "%d s" % seconds
@@ -22,14 +23,9 @@ def clock(seconds):
 
 
 def rounded(seconds):
-    """No false precision: 47 s, 1:20 min (not 1:23), 12 min."""
-    if seconds < 20:
-        return max(1, int(round(seconds)))
-    if seconds < 60:
-        return int(round(seconds / 5.0)) * 5
-    if seconds < 600:
-        return int(round(seconds / 10.0)) * 10
-    return int(round(seconds / 60.0)) * 60
+    """Steps of 1 s, 5 s, 10 s and 1 min, because the guess is not better than that."""
+    step = 1 if seconds < 20 else 5 if seconds < 60 else 10 if seconds < 600 else 60
+    return max(1, int(round(seconds / step)) * step)
 
 
 class Bar:
@@ -106,4 +102,27 @@ class Bar:
             self._terminal.reserved = 0
 
     def _render(self, view):
-        return view
+        width = self._terminal.cols - 1
+        text = " %s " % view.text
+        if view.share is not None and not view.late:
+            text = " %3d%% %s" % (int(view.share * 100), text)
+        note = view.note if len(text) + len(view.note) + 16 <= width else ""
+        room = width - len(text) - len(note) - 5
+        out = self._ink(DIM, " yet ")
+        if room >= 8:
+            if view.share is None:
+                out += self._ink(REST, "\u2508" * room)
+            else:
+                full = room if view.late else int(room * 2 * view.share) / 2
+                whole = int(full)
+                line = "\u2501" * whole + ("\u2578" if full > whole else "")
+                out += self._ink(LATE if view.late else FILL, line)
+                out += self._ink(REST, "\u2501" * (room - len(line)))
+        out += self._ink(LATE if view.late else PLAIN, text[:width - 5])
+        if self._taskbar:
+            state = "3;0" if view.share is None else "4;100" if view.late else "1;%d" % (view.share * 100)
+            out += "\x1b]9;4;%s\x07" % state
+        return out + self._ink(DIM, note)
+
+    def _ink(self, color, text):
+        return "\x1b[%sm%s\x1b[0m" % (color, text) if self._color and color != PLAIN else text

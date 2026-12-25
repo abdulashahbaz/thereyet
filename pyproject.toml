@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thereyet"
+description = "A real progress bar for any command, learned from its earlier runs"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "abdulashahbaz" }]
+requires-python = ">=3.9"
+dynamic = ["version"]
+keywords = ["progress-bar", "eta", "terminal", "cli", "build"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+]
+
+[project.scripts]
+yet = "thereyet.cli:main"
+thereyet = "thereyet.cli:main"
+
+[project.optional-dependencies]
+test = ["pytest", "pyte"]
+
+[tool.setuptools]
+packages = ["thereyet"]
+
+[tool.setuptools.dynamic]
+version = { attr = "thereyet.__version__" }
