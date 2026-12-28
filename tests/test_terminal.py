@@ -1,6 +1,8 @@
 """Inside a terminal: colours, prompts and Ctrl+C work, and the bar leaves nothing behind."""
 import json
+import os
 import re
+import subprocess
 import sys
 
 import pytest
@@ -82,6 +84,25 @@ def test_ctrl_c_reaches_the_command(window, script, own_memory):
     assert not list(own_memory.glob("*.json")), "a cancelled run must not be remembered"
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+@pytest.mark.parametrize("known", [False, True])
+def test_ctrl_break_ends_the_command_and_cleans_the_window(window, script, own_memory, known):
+    argv = script("import os, sys, time\nprint('ready', flush=True)\ntime.sleep(0.5 if os.path.exists('short') else 30)")
+    if known:
+        open("short", "w").close()
+        window(YET + argv)
+        os.remove("short")
+    before = sorted(p.read_bytes() for p in own_memory.glob("*.json"))
+    line = subprocess.list2cmdline(YET + argv)
+    shown = window(["cmd.exe", "/d", "/q", "/k", "prompt $G"], keys=[
+        (b">", line.encode() + b"\r"), (b"ready", b"\x1b[3;70;3;1;8;1_\x1b[3;70;3;0;8;1_"),
+        (b"^C", b"echo typed %errorlevel%\r"), (b"typed -", b"exit\r")])
+    assert shown.took < 25
+    assert "typed -1073741510" in shown.lines(), "the exit code that Windows gives for Ctrl+Break"
+    assert not [l for l in shown.lines() if l.startswith("yet ") or "^[" in l]
+    assert sorted(p.read_bytes() for p in own_memory.glob("*.json")) == before
+
+
 def test_file_stays_clean_while_the_bar_is_shown(window, script, tmp_path):
     argv = script(STEPS.replace("sys.exit(3)", "")) + [">", "log.txt"]
     line = " ".join('"%s"' % word if word != ">" else word for word in YET + argv)
@@ -118,12 +139,13 @@ def test_a_slow_pager_gets_every_byte(window, script, tmp_path):
         assert "got 30000" in window(line_of(YET + job, source, "|", reader)).lines()
 
 
-def test_a_new_size_reaches_the_command(window, script):
+@pytest.mark.parametrize("quiet, rows", [([], 29), (["--quiet"], 30)])
+def test_a_new_size_reaches_the_command(window, script, quiet, rows):
     argv = script("import os, time\nold = os.get_terminal_size()\nprint('ready', flush=True)\n"
                   "end = time.time() + 5\nwhile os.get_terminal_size() == old and time.time() < end: time.sleep(0.05)\n"
                   "time.sleep(0.3)\nprint('now', *os.get_terminal_size())")
-    shown = window(YET + argv, 80, 20, resize=(b"ready", 100, 30))
-    assert b"now 100 29" in shown.output()
+    shown = window(YET + quiet + argv, 80, 20, resize=(b"ready", 100, 30))
+    assert b"now 100 %d" % rows in shown.output()
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")

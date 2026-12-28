@@ -63,7 +63,7 @@ class Child:
         while data:
             data = data[os.write(self._master, data):]
 
-    def interrupt(self):
+    def interrupt(self, number):
         """Ctrl+C was pressed while our own input is not a terminal."""
         if self._master is not None:
             self.write_input(b"\x03")

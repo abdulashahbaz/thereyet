@@ -24,7 +24,7 @@ The command does not notice. Its output, colours, prompts, exit code and Ctrl+C 
 When the output goes to a file or a pipe, not one byte is added to it. (In a terminal, one line at the end
 says where the time was lost, if a run was much slower than usual.) `python bench/overhead.py` compares 14
 commands with and without `yet` in pipes and in a terminal, 40 of 40 checks were the same, and so were
-colours, typing at a prompt, a hidden password and Ctrl+C.
+colours, typing at a prompt, a hidden password, Ctrl+C and Ctrl+Break.
 
 ## How good is the guess?
 
@@ -103,7 +103,8 @@ words from [a fixed list](thereyet/history.py) of well known programs and subcom
 Every other word becomes `...`, also the name of an unknown program, and is only kept as a fingerprint to find
 similar commands. So `vault login swordfish` is listed as `...`. [Tests](tests/test_history.py) run commands with
 passwords in the output and in the arguments and then read every byte that was written. (Somebody who has this folder with the key could
-still test a guess: "was this very line printed?") The last ten runs of each command are kept, up
+still test a guess: "was this very line printed?" or "was this the password in the command?" A short or common
+password can be found that way.) The last ten runs of each command are kept, up
 to about 100 KB, in `%LOCALAPPDATA%\thereyet`, `~/Library/Application Support/thereyet` or
 `~/.local/share/thereyet`.
 

@@ -6,6 +6,7 @@ import codecs
 import ctypes
 import os
 import re
+import signal
 from ctypes import wintypes as w
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -83,6 +84,7 @@ k32.WriteFile.argtypes = [w.HANDLE, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.D
                           ctypes.c_void_p]
 k32.CloseHandle.argtypes = [w.HANDLE]
 k32.GetFileType.argtypes = [w.HANDLE]
+k32.FlushConsoleInputBuffer.argtypes = [w.HANDLE]
 k32.TerminateProcess.argtypes = [w.HANDLE, w.UINT]
 k32.WriteConsoleW.argtypes = [w.HANDLE, w.LPCWSTR, w.DWORD, ctypes.POINTER(w.DWORD),
                               ctypes.c_void_p]
@@ -191,6 +193,9 @@ class Process:
             self._console = None
 
 
+CTRL_BREAK = b"\x1b[3;70;3;1;8;1_\x1b[3;70;3;0;8;1_"      # key records: pressed, let go
+
+
 class Child:
     """Starts the command. Channels that are a terminal for us become a pseudo console for
     the child, all others become a pipe (or stay what they are, in the case of the input)."""
@@ -227,10 +232,11 @@ class Child:
         self.read = read_handle
         self.close_source = k32.CloseHandle
 
-    def interrupt(self):
-        """Ctrl+C was pressed while our own input is not a console."""
+    def interrupt(self, number):
+        """Ctrl+Break, or Ctrl+C while our own input is not a console. A command in our own
+        console has already got it from Windows."""
         if self._terminal:
-            self.write_input(b"\x03")
+            self.write_input(CTRL_BREAK if number == signal.SIGBREAK else b"\x03")
 
     def send_signal(self, number):
         self._process.terminate()
@@ -288,6 +294,8 @@ class Terminal:
         if self.has_input:
             # The pseudo console switches these on in the outer console: key records, focus events.
             self.write(b"\x1b[?9001l\x1b[?1004l")
+            # A key let go after Ctrl+C is still waiting as a record, and the shell would show it.
+            k32.FlushConsoleInputBuffer(self._in)
         for handle, mode in reversed(self._saved):
             k32.SetConsoleMode(handle, mode)
         if self._title.value:

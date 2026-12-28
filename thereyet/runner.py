@@ -82,7 +82,7 @@ class Runner:
             self.interrupted = True
             self._hurry = self._ended
             if self._child and not self._ended:
-                self._child.interrupt()
+                self._ours(self._child.interrupt, number)     # it may have ended just now
 
         def pass_on(number, frame):
             self.interrupted = True
@@ -92,6 +92,8 @@ class Runner:
 
         signal.signal(signal.SIGINT, interrupt)
         signal.signal(signal.SIGTERM, pass_on)
+        if hasattr(signal, "SIGBREAK"):         # Ctrl+Break comes as a signal, never as a key
+            signal.signal(signal.SIGBREAK, interrupt)
         if hasattr(signal, "SIGHUP"):
             signal.signal(signal.SIGHUP, pass_on)
         if hasattr(signal, "SIGWINCH"):
@@ -107,10 +109,11 @@ class Runner:
 
         threading.Thread(target=wait, daemon=True).start()
         while not done.wait(TICK):
-            if self.bar:
+            if self._terminal:
                 with self._lock:
                     self._ours(self._follow_size, child)
-                    self._ours(self.bar.tick, time.monotonic() - self.started)
+                    if self.bar:
+                        self._ours(self.bar.tick, time.monotonic() - self.started)
         return result[0]
 
     def _ours(self, function, *args):
@@ -125,7 +128,9 @@ class Runner:
             self._resized = False
             size = self._terminal.size()
             if size != (self._terminal.cols, self._terminal.rows):
-                self.bar.resize(*size)
+                if self.bar:
+                    self.bar.resize(*size)
+                self._terminal.cols, self._terminal.rows = size
                 child.resize(*self._terminal.child_size())
 
     def _drain(self, readers):
