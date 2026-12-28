@@ -16,6 +16,7 @@ from pathlib import Path
 KEEP_RUNS = 10
 KEEP_MARKS = 1200           # per run
 VERSION = 1
+OURS = re.compile(r"([0-9a-f]{24}\.json|key)(\.[0-9a-f]{12}\.tmp)?")      # never delete anything else
 
 
 def data_folder():
@@ -180,7 +181,7 @@ class History:
                 gone = found
             else:
                 found = entries
-                gone = [p for pattern in ("*.json", "*.tmp", "key") for p in self.folder.glob(pattern)]
+                gone = [p for p in self.folder.iterdir() if OURS.fullmatch(p.name)]
             for old in gone:
                 old.unlink()
         if not path:

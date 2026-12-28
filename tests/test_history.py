@@ -112,12 +112,15 @@ def test_runs_side_by_side_are_all_remembered(script, own_memory):
 def test_forget_all_leaves_nothing(tmp_path):
     history = History(tmp_path / "memory")
     history.save(["a"], "/x", Run(1, [], 0))
-    (tmp_path / "memory" / "damaged.json").write_text("{")
+    (tmp_path / "memory" / ("0" * 24 + ".json")).write_text("{")       # damaged, but ours
+    foreign = [tmp_path / "memory" / name for name in ("package.json", "my key", "notes.tmp")]
+    for path in foreign:
+        path.write_text("not ours")
     during = History(tmp_path / "memory")
     assert during.secret and history.forget() == 1
-    assert list((tmp_path / "memory").iterdir()) == []
+    assert sorted((tmp_path / "memory").iterdir()) == sorted(foreign)
     during.save(["a"], "/x", Run(1, [], 0))         # a run that was still going on
-    assert not list((tmp_path / "memory").glob("*.json"))
+    assert len(list((tmp_path / "memory").glob("*.json"))) == 1
 
 
 def test_list_last_and_forget(script):
