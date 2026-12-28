@@ -78,9 +78,10 @@ def test_hidden_input(window, script):
 def test_ctrl_c_reaches_the_command(window, script, own_memory):
     argv = script("import time\nprint('ready', flush=True)\n"
                   "try:\n    time.sleep(30)\nexcept KeyboardInterrupt:\n    print('cleaned up')\n    raise SystemExit(9)")
-    result = window(YET + argv, keys=[(b"ready", b"\x03")])
-    assert result.code == 9 and result.took < 20
-    assert result.lines()[-1] == "cleaned up"
+    plain, result = (window(way + argv, keys=[(b"ready", b"\x03")]) for way in ([], YET))
+    assert result.code == plain.code == 9 and result.took < 20
+    # A terminal on macOS and Linux writes ^C itself, one on Windows does not: with and without yet the same.
+    assert result.lines()[-1] == plain.lines()[-1] and plain.lines()[-1].endswith("cleaned up")
     assert not list(own_memory.glob("*.json")), "a cancelled run must not be remembered"
 
 
