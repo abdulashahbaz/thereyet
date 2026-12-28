@@ -116,8 +116,8 @@ There is no network access, no account and no telemetry in the code.
 
 ## Limits
 
-- **Only Windows 11 with Python 3.12 was tested.** The macOS and Linux part is written and has tests, but it
-  has never run, and neither have other versions of Python. The first run of the test workflow will tell.
+- **Only used by hand on Windows 11 with Python 3.12.** The tests pass on GitHub on Windows, Ubuntu and macOS,
+  but nobody has worked with it on macOS or Linux yet. 110 of the 197 tests are about Windows and are left out there.
 - All recordings come from one Windows computer that was busy with other work at the time, so "the same"
   run could take twice as long. Most commands took 3 to 60 seconds. Runs of many minutes are hardly tested.
 - The first run has no bar. There is nothing to learn from.
