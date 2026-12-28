@@ -141,7 +141,7 @@ There is no network access, no account and no telemetry in the code.
 ## Compared with others
 
 The idea is not new. Two small projects had it before, and the benchmark above runs their way of
-matching as well (rewritten from their source, so the numbers are mine and not theirs). Read in December 2026:
+matching as well (rewritten from their source, so these are not numbers of the original programs). Read in December 2026:
 
 | | for which commands | where the time left comes from | output and terminal |
 |---|---|---|---|
