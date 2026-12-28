@@ -115,9 +115,9 @@ There is no network access, no account and no telemetry in the code.
   run could take twice as long. Most commands took 3 to 60 seconds. Runs of many minutes are hardly tested.
 - The first run has no bar. There is nothing to learn from.
 - A command that prints nothing until the end gets the plain "usual time minus elapsed".
-- It costs time: 0.2 to 0.5 s per run (medians, `python bench/overhead.py`). A program that does nothing
-  took 0.19 s longer in a terminal and 0.17 s in a pipe, 9,000 lines at once 0.30 s and 0.47 s. So it is
-  not for commands that take a second.
+- It costs time: 0.2 to 0.5 s per run (`python bench/overhead.py`, medians, measured twice). A program that
+  does nothing took 0.19 s longer in a terminal, and 9,000 lines at once 0.25 to 0.30 s. In a pipe it was
+  0.15 to 0.17 s and 0.43 to 0.47 s. So it is not for commands that take a second.
 - After one earlier run the range is wide ("16 to 35 s left"). It gets narrower with every run.
 - Each command is learned per folder. Another branch with other tests is the same command to it.
 - In Git Bash windows (mintty) on Windows there is no bar, because Python sees no terminal there.
