@@ -1,5 +1,6 @@
 """Inside a terminal: colours, prompts and Ctrl+C work, and the bar leaves nothing behind."""
 import json
+import re
 import sys
 
 import pytest
@@ -32,6 +33,18 @@ def test_learning_first_then_a_bar(window, script):
     assert first.bars() and all("learning" in bar for bar in first.bars())
     assert any("left" in bar and "%" in bar for bar in second.bars())
     assert not any("learning" in bar for bar in second.bars())
+
+
+def test_the_bar_follows_the_output_and_not_the_clock(window, script, tmp_path):
+    """The first run downloads for 4 s, the second one skips that. A bar that only looks at the
+    clock would say that a third is done and 4 s are left when the second run ends."""
+    argv = script("import time, os\nprint('download', flush=True)\n"
+                  "time.sleep(0.2 if os.path.exists('cache') else 4)\nprint('build', flush=True)\n"
+                  "time.sleep(1.8)\nprint('done')")
+    window(YET + argv)
+    (tmp_path / "project" / "cache").write_text("")
+    last = window(YET + argv).bars()[-1]
+    assert int(re.search(r"(\d+)%", last).group(1)) > 55 and "1 s left" in last, last
 
 
 def test_it_never_claims_99_percent_when_it_is_late(window, script):
@@ -100,6 +113,8 @@ def test_quiet_learns_without_a_bar(window, script, own_memory):
 
 
 def test_bell_at_the_end(window, script):
-    argv = script("print('done')")
-    assert b"\x07" not in window(YET + argv).output().split(b"done")[-1]
-    assert b"\x07" in window(YET[:3] + ["--bell"] + argv).output().split(b"done")[-1]
+    def rings(options):
+        shown = window(YET[:3] + options + script("print('done')")).output()
+        # Windows sends the title of the window whenever it likes, and that ends with a bell too.
+        return b"\x07" in re.sub(rb"\x1b\][^\x07]*\x07", b"", shown).split(b"done")[-1]
+    assert not rings([]) and rings(["--bell"])
