@@ -118,7 +118,8 @@ def batch_line(path, args):
             raise NotFound("yet: a batch file cannot take an argument with a line break")
         plain = arg and all(c.isalnum() or c in "#$*+-./:?@\\_=" for c in arg)
         if not plain:
-            quoted = arg.replace("%", LITERAL_PERCENT).replace('"', '""')
+            # A program reads \\" as a backslash and a quote, but \" as a quote alone.
+            quoted = re.sub(r'(\\*)"', r'\1\1""', arg).replace("%", LITERAL_PERCENT)
             tail = len(quoted) - len(quoted.rstrip("\\"))
             arg = '"%s%s"' % (quoted, "\\" * tail)
         line += " " + arg

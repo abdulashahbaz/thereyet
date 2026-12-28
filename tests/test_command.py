@@ -12,7 +12,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
 
 WORDS = ["a b", "100%", "%PATH%", "a&b", "&echo hacked", "x & echo hacked", "a|b", "a<b", "a>b", "a^b",
          "a^&b", "(x)", "a,b;c=d", "!x!", "%cd:~,1%&echo hacked", "end\\", "a b\\"]
-HOSTILE = ["say \"hi\"", '" & echo hacked & "', '"&echo hacked']
+HOSTILE = ["say \"hi\"", '" & echo hacked & "', '"&echo hacked', 'say \\"hi\\"', '\\\\" & echo hacked & \\"', '\\"']
 
 
 @pytest.fixture(autouse=True)
