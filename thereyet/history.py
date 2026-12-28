@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 KEEP_RUNS = 10
@@ -27,22 +28,25 @@ def data_folder():
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "thereyet"
 
 
+PROGRAMS = frozenset("""bun bundle cargo cmake composer ctest deno docker dotnet eslint ffmpeg git go
+    gradle gradlew jest make meson mvn mypy ninja node npm npx nox pip pip3 pnpm podman poetry pylint
+    pytest python python3 rake rollup ruff sphinx-build tar tox tsc uv vite vitest webpack yarn""".split())
+WORDS = frozenset("""add all bench build check ci clean clone compile compose coverage dev docs exec fetch
+    fmt format gc install lint package publish pull push release repack restore run start sync test tests
+    typecheck update upgrade up verify watch -m""".split())
+
+
 def label(argv):
-    """A name to show. Arguments can hold secrets, so only plain words are kept."""
+    """A name to show. Any word can be a secret or a private name, also the name of a program.
+    So only words from the lists above are written down, everything else becomes "..."."""
     words = " ".join(argv).split() if len(argv) == 1 else list(argv)
-    while len(words) > 1 and re.match(r"\w+=", words[0]):       # TOKEN=secret ./deploy
-        words.pop(0)
-    program = re.split(r"[\\/]", words[0])[-1][:30] if words else ""
-    out = [program if re.fullmatch(r"[\w.+-]+", program) else "?"]
-    for word in words[1:]:
-        if re.search(r"[\\/]", word) and os.path.exists(word):
-            word = re.split(r"[\\/]", word.rstrip("\\/"))[-1]
-        plain = re.fullmatch(r"[A-Za-z][A-Za-z:._/-]{0,30}", word)
-        if plain and len(out) < 4 and out[-1] != "...":
-            out.append(word)
-        elif out[-1] != "...":
-            out.append("...")
-    return " ".join(out)
+    program = re.sub(r"\.(exe|cmd|bat)$", "", re.split(r"[\\/]", words[0])[-1].lower()) if words else ""
+    out = [program] if program in PROGRAMS else []
+    for word in words[1:] if out else []:
+        if word not in WORDS and word not in PROGRAMS:
+            break
+        out.append(word)
+    return " ".join(out if out and len(out) == len(words) else out + ["..."])
 
 
 class Run:
@@ -82,21 +86,28 @@ def thin_out(marks):
 class History:
     def __init__(self, folder=None):
         self.folder = Path(folder) if folder else data_folder()
-        self.secret = self._secret()
+        self._key = None
 
-    def _secret(self):
+    @property
+    def secret(self):
         """A random key for this user. Fingerprints are useless on any other machine."""
-        path = self.folder / "key"
+        if self._key is None:
+            self._key = self._stored_key()
+        if self._key is None:
+            self.folder.mkdir(parents=True, exist_ok=True)
+            with _alone(self.folder):           # two first runs at once must agree on one key
+                self._key = self._stored_key()
+                if self._key is None:
+                    self._key = os.urandom(32)
+                    _write(self.folder / "key", self._key)
+        return self._key
+
+    def _stored_key(self):
         try:
-            key = path.read_bytes()
-            if len(key) == 32:
-                return key
-        except OSError:
-            pass
-        key = os.urandom(32)
-        self.folder.mkdir(parents=True, exist_ok=True)
-        _write(path, key)
-        return key
+            key = (self.folder / "key").read_bytes()
+        except FileNotFoundError:
+            return None
+        return key if len(key) == 32 else None
 
     def _hash(self, text, size):
         return hashlib.blake2b(text.encode("utf-8", "replace"), digest_size=size,
@@ -108,14 +119,23 @@ class History:
     def _read(self, path):
         try:
             entry = json.loads(path.read_text("utf-8"))
-            return entry if entry.get("version") == VERSION and isinstance(entry["runs"], list) else None
-        except (OSError, ValueError, AttributeError, KeyError):
-            return None
+            if entry["version"] != VERSION or not entry["runs"]:
+                return None
+            for name in ("command", "folder", "place"):
+                entry[name] + ""
+            entry["words"][:1] + [""]
+            for run in entry["runs"]:
+                if not 0 <= run["took"] < 1e9 or not 0 <= run["at"] < 1e12:
+                    return None
+                Run.from_json(run)
+            return entry
+        except (OSError, ValueError, TypeError, AttributeError, KeyError, OverflowError):
+            return None             # damaged, or from another version: as if it were not there
 
     def load(self, argv, cwd):
         """Earlier runs of this command, oldest first. Without any, runs of a similar one."""
         entry = self._read(self._path(argv, cwd))
-        if entry and entry["runs"]:
+        if entry:
             return _runs(entry, 1.0)
         mine, best, score = self._words(argv), None, 0.5
         for other in self.entries():
@@ -131,11 +151,14 @@ class History:
 
     def save(self, argv, cwd, run):
         path = self._path(argv, cwd)
-        entry = self._read(path) or {
-            "version": VERSION, "command": label(argv), "folder": cwd,
-            "place": self._hash(os.path.normcase(cwd), 6), "words": self._words(argv), "runs": []}
-        entry["runs"] = (entry["runs"] + [run.to_json()])[-KEEP_RUNS:]
-        _write(path, json.dumps(entry, ensure_ascii=False).encode("utf-8"))
+        with _alone(self.folder):
+            if self._stored_key() != self.secret:       # everything was forgotten during this run
+                return
+            before = self._read(path)
+            entry = {"version": VERSION, "command": label(argv), "folder": cwd,
+                     "place": self._hash(os.path.normcase(cwd), 6), "words": self._words(argv),
+                     "runs": ((before["runs"] if before else []) + [run.to_json()])[-KEEP_RUNS:]}
+            _write(path, json.dumps(entry, ensure_ascii=False).encode("utf-8"))
 
     def entries(self):
         found = []
@@ -144,22 +167,52 @@ class History:
             if entry:
                 entry["path"] = path
                 found.append(entry)
-        return sorted(found, key=lambda e: e["runs"][-1]["at"] if e["runs"] else 0, reverse=True)
+        return sorted(found, key=lambda e: e["runs"][-1]["at"], reverse=True)
 
-    def forget(self, wanted=lambda entry: True):
-        count = 0
-        for entry in self.entries():
-            if wanted(entry):
-                entry["path"].unlink()
-                count += 1
-        return count
+    def forget(self, path=None):
+        """One command, or without a path everything: damaged files and the key as well."""
+        if not self.folder.is_dir():
+            return 0
+        with _alone(self.folder):
+            entries = [e["path"] for e in self.entries()]
+            if path:
+                found = [path] if path in entries else []
+                gone = found
+            else:
+                found = entries
+                gone = [p for pattern in ("*.json", "*.tmp", "key") for p in self.folder.glob(pattern)]
+            for old in gone:
+                old.unlink()
+        if not path:
+            try:
+                (self.folder / "lock").unlink()
+            except OSError:         # another run holds it, and it is empty anyway
+                pass
+        return len(found)
 
 
 def _runs(entry, likeness):
-    try:
-        return [Run.from_json(r, likeness) for r in entry["runs"]]
-    except (KeyError, ValueError, TypeError):
-        return []
+    return [Run.from_json(r, likeness) for r in entry["runs"]]
+
+
+@contextmanager
+def _alone(folder, patience=5.0):
+    """Only one process at a time reads and writes back. The system lets go of the lock when a
+    process dies. If it cannot be had we go on without it: at worst one run is not remembered."""
+    with open(folder / "lock", "ab") as file:
+        for _ in range(int(patience / 0.02)):
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    file.seek(0)
+                    msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                time.sleep(0.02)
+        yield                       # closing the file gives the lock back
 
 
 def _write(path, data):

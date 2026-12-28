@@ -36,12 +36,14 @@ def main(argv=None):
         return _say(HELP % data_folder())
     if argv[0] == "--version":
         return _say("yet " + __version__)
-    if argv[0] == "--list":
-        return _list(History())
-    if argv[0] == "--last":
-        return _last(History())
-    if argv[0] == "--forget":
-        return _forget(History(), argv[1:])
+    if argv[0] in ("--list", "--last", "--forget"):
+        try:
+            history = History()
+            return (_forget(history, argv[1:]) if argv[0] == "--forget" else
+                    _list(history) if argv[0] == "--list" else _last(history))
+        except OSError as error:
+            print("yet: %s" % error, file=sys.stderr)
+            return 1
     if argv[0] == "--":
         argv = argv[1:]
     elif argv[0].startswith("-"):
@@ -59,7 +61,7 @@ def _run(argv, options):
     from .runner import Runner, system
     try:
         session = Session(History(), argv, os.getcwd())
-    except OSError as error:            # no place to remember anything: just run the command
+    except Exception as error:          # whatever is wrong with the memory: just run the command
         session, reason = None, error
 
     def make_bar(terminal):
@@ -125,8 +127,7 @@ def _forget(history, argv):
     if argv == ["--all"]:
         count = history.forget()
     else:
-        path = history._path(argv, os.getcwd())
-        count = history.forget(lambda entry: entry["path"] == path)
+        count = history.forget(history._path(argv, os.getcwd()))
     return _say("Forgot %d command%s." % (count, "" if count == 1 else "s"))
 
 

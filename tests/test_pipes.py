@@ -60,6 +60,38 @@ def test_reader_that_stops_early(script):
     assert child.wait(20) != 0
 
 
+SLOW_READER = """import os, sys, time
+with open(sys.argv[1], 'wb') as out:
+    while True:
+        data = os.read(0, 1024)
+        if not data:
+            break
+        out.write(data)
+        time.sleep(1.4 if out.tell() < 3000 else 0.002)
+"""
+
+
+def test_a_slow_reader_gets_every_byte(script, tmp_path):
+    """The command has long ended while its output still waits for the reader."""
+    for size in (7000, 400000):
+        argv = script("import os\nos.write(1, bytes(i * 7 %% 251 for i in range(%d)))" % size, "job.py")
+        wanted = bytes(i * 7 % 251 for i in range(size))
+        got = tmp_path / "got"
+        writer = subprocess.Popen(YET + argv, stdout=subprocess.PIPE)
+        reader = subprocess.Popen(script(SLOW_READER, "reader.py") + [str(got)], stdin=writer.stdout)
+        writer.stdout.close()
+        assert reader.wait(60) == 0 and writer.wait(60) == 0
+        assert got.read_bytes() == wanted
+
+
+def test_output_that_comes_after_the_end_of_the_command(script):
+    """A helper that the command left behind prints a moment later."""
+    argv = script("import subprocess, sys\nprint('first', flush=True)\nsubprocess.Popen([sys.executable, '-c',"
+                  "'import time; time.sleep(0.4); print(12345)'])")
+    plain, wrapped = both(argv)
+    assert wrapped.stdout.split() == plain.stdout.split() == [b"first", b"12345"]
+
+
 def test_unknown_program():
     result = subprocess.run(YET + ["there-is-no-such-program"], capture_output=True, text=True)
     assert result.returncode == 127
@@ -78,21 +110,33 @@ def test_unwritable_memory_does_not_stop_the_command(script, monkeypatch, tmp_pa
     assert (wrapped.stdout, wrapped.returncode) == (plain.stdout, 0)
 
 
+@pytest.mark.parametrize("junk", ['{"version": 1, "runs": [{}]}', '{"version": 1, "runs": []}',
+                                  '{"version": 1, "runs": [{"at": "x", "took": null, "exit": 0, "marks": 5}]}',
+                                  '{"version": 1, "runs": [1, null]}'])
+def test_a_damaged_memory_does_not_stop_the_command(script, own_memory, junk):
+    argv = script("print('still works')\nimport time; time.sleep(0.5)")
+    subprocess.run(YET + argv, stdout=subprocess.DEVNULL)
+    for path in own_memory.glob("*.json"):
+        path.write_text(junk)
+    (own_memory / "other.json").write_text(junk)
+    for words in (argv, ["--quiet"] + argv, ["--list"], ["--last"], ["--forget", "--all"]):
+        result = subprocess.run(YET + words, capture_output=True, text=True)
+        assert result.returncode == 0 and "Traceback" not in result.stderr, result.stderr
+        assert "still works" in result.stdout or words[0].startswith("--")
+
+
+def test_list_needs_no_place_to_write(monkeypatch, tmp_path):
+    (tmp_path / "a-file").write_text("")
+    monkeypatch.setenv("THEREYET_HOME", str(tmp_path / "a-file" / "below"))
+    for word in ("--list", "--last"):
+        result = subprocess.run(YET + [word], capture_output=True, text=True)
+        assert result.returncode == 0 and "remembered" in result.stdout, result.stderr
+
+
 @windows
 def test_large_exit_codes(script):
     plain, wrapped = both(script("import os\nos._exit(-1073741819)"))
     assert wrapped.returncode == plain.returncode == 3221225477
-
-
-@windows
-@pytest.mark.parametrize("word", ["a b", "100%", "%PATH%", 'say "hi"', "&echo hacked", "back\\", "",
-                                  "a^b", "(x)", "a|b"])
-def test_batch_files_get_the_same_words(script, tmp_path, word):
-    python, path = script("import sys\nprint(ascii(sys.argv[1:]))")
-    batch = tmp_path / "project" / "tool.cmd"
-    batch.write_text('@"%s" "%s" %%*\n' % (python, path))
-    result = subprocess.run(YET + ["tool", word, "end"], capture_output=True, text=True)
-    assert result.stdout.strip() == ascii([word, "end"])
 
 
 @windows

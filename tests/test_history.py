@@ -1,6 +1,9 @@
+import json
 import subprocess
 import sys
 import threading
+
+import pytest
 
 from conftest import YET
 from thereyet.history import KEEP_MARKS, KEEP_RUNS, History, Run, label
@@ -32,14 +35,23 @@ def test_fingerprints_are_stable_and_short():
     assert marks.fingerprint("n1 password: hunter2") == true < 1 << 24 and same < 5
 
 
-def test_labels_leave_out_what_could_be_a_secret():
+def test_labels_keep_known_words_only():
     assert label(["npm", "run", "build"]) == "npm run build"
-    assert label([r"C:\tools\python.exe", "train.py", "--key", "abc"]) == "python.exe train.py ..."
-    assert label(["mysql", "-psecret", "db"]) == "mysql ..."
-    assert label(["python", __file__]) == "python test_history.py"
-    assert label(["curl", "https://user:pw@host/x?token=1"]) == "curl ..."
-    assert label(["TOKEN=abc ./deploy now"]) == "deploy now"
-    assert label(["TOKEN=abc"]) == "?"
+    assert label(["npm ci && npm run build"]) == "npm ci ..."
+    assert label([r"C:\tools\python.exe", "-m", "pytest", "--key", "abc"]) == "python -m pytest ..."
+    assert label(["npm", "run", "swordfish"]) == "npm run ..."
+    assert label(["mysql", "-psecret", "db"]) == "..."
+    assert label(["TOKEN=abc ./deploy now"]) == label([""]) == label([" "]) == "..."
+
+
+@pytest.mark.parametrize("line", ["vault login swordfish", "ssh admin.example.com", "curl https://intra.corp/x"])
+def test_no_word_of_an_unknown_command_is_stored(tmp_path, line):
+    for argv in (line.split(), [line]):
+        History(tmp_path / "memory").save(argv, "/x", Run(3, [(1, 5)], 0))
+    stored = b"".join(p.name.encode() + p.read_bytes() for p in (tmp_path / "memory").iterdir()).lower()
+    for word in line.split() + ["swordfish", "example", "intra", "corp", "https"]:
+        if word in line:
+            assert word.encode() not in stored, word
 
 
 def test_round_trip_and_limits(tmp_path):
@@ -87,6 +99,25 @@ def test_two_runs_at_once(tmp_path):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert history.load(["a"], "/x") and not list(tmp_path.glob("*.tmp"))
+
+
+def test_runs_side_by_side_are_all_remembered(script, own_memory):
+    argv = script("import time\nprint('a', flush=True)\ntime.sleep(1)")
+    for running in [subprocess.Popen(YET + argv, stdout=subprocess.DEVNULL) for _ in range(8)]:
+        assert running.wait(30) == 0
+    entry, = own_memory.glob("*.json")
+    assert len(json.loads(entry.read_text("utf-8"))["runs"]) == 8
+
+
+def test_forget_all_leaves_nothing(tmp_path):
+    history = History(tmp_path / "memory")
+    history.save(["a"], "/x", Run(1, [], 0))
+    (tmp_path / "memory" / "damaged.json").write_text("{")
+    during = History(tmp_path / "memory")
+    assert during.secret and history.forget() == 1
+    assert list((tmp_path / "memory").iterdir()) == []
+    during.save(["a"], "/x", Run(1, [], 0))         # a run that was still going on
+    assert not list((tmp_path / "memory").glob("*.json"))
 
 
 def test_list_last_and_forget(script):
