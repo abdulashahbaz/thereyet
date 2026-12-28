@@ -9,7 +9,7 @@ from .command import NotFound, resolve
 from .history import History, label
 from .session import Session, compare
 
-HELP = """yet: a progress bar for any command, learned from its earlier runs
+HELP = """yet: a progress bar that counts time, not steps
 
   yet npm test                run it. The first time it learns, then there is a bar
   yet "make && make test"     a whole line goes in quotes

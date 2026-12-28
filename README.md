@@ -1,10 +1,11 @@
 # thereyet
 
-**A progress bar for any command, learned from its earlier runs.**
+**A progress bar that counts time, not steps.**
 
 ![Two real runs of the same command, one above the other. The first says "learning", the second shows a bar with the time left](docs/demo.gif)
 
-Two real runs of this project's own tests. pytest counts tests, and the last few are the slow ones.
+Two real runs of this project's own tests. When half of the time was over, pytest said 85% and `yet` said
+49%. pytest counts tests, and the slow ones come last. `yet` remembers when each line came the last time.
 
 Put `yet` in front of a slow command. The first run teaches it how the command goes. From the
 second run on you see how far it is and how long it still takes.
@@ -27,13 +28,15 @@ colours, typing at a prompt, a hidden password and Ctrl+C.
 
 ## How good is the guess?
 
-**Good from the middle of a run on, no better than a timer in the first quarter.** That is the short
-answer, and this is the long one. 26 real commands (npm, jest, pytest, mypy, pip, ffmpeg, git ...) were
+**Useful from the middle of a run on, no better than a timer in the first quarter.** At half time the guess
+is off by 31% of the run on average (a timer: 41 to 48%). The typical error over all three points of the
+table is 16% (a timer: 20 to 23%). In a run of 10 minutes that is 3 minutes on average, and less than 2 typically. 26 real commands (npm, jest, pytest, mypy, pip, ffmpeg, git ...) were
 recorded eight or nine times each: on a cold and on a warm cache, with fewer tests, with a computer slowed
 down to one or two cores. 17 of them were used for tuning. The other 9 were scored once, at the end,
 after the method had been frozen. Every run is predicted from the ones before it.
 
-Error of the time left on those 9, in percent of the whole run, average of 70 runs (smaller is better):
+Error of the time left on those 9, in percent of the whole run, average of 70 runs (smaller is better).
+pb itself shows a position and no time left, so I took what followed that position in its last run:
 
 | | after 25% | after 50% | after 75% |
 |---|---|---|---|
@@ -55,9 +58,11 @@ Where it is **not** better:
   or changed, the plain median is clearly better there (27.9 against 38.6), and over the whole run it is
   just as good (27.2 against 27.0).
 - **Compared with the median, the lead may be luck.** It is 5.6 points over all, but with only 9 commands the
-  95% interval goes from 13.2 points better to 1.7 worse. The lead over the average is safe (4.0 to 22.2 points).
-- **Commands that print next to nothing.** `deno cache` was worse than both timers (25 against 14).
-  `babel` and `git clone` were about even. Of the 17 tuning commands, a silent script and `tar` were not better.
+  95% interval goes from 13.2 points better to 1.7 worse. The median was better on 3 of the 9: `rollup-build`
+  (28.5 against 38.0 for `yet`), `deno-cache` (15.5 against 25.1) and, by a hair, `babel-build` (33.6 against
+  33.8). The lead over the average is safe (4.0 to 22.2 points).
+- **Commands that print next to nothing.** All three of those print one line or none. Of the 17 tuning
+  commands, a silent script and `tar` were not better than either timer.
 - **When there is suddenly nothing to do.** An unchanged `sphinx` build took 2 s and not 10, and everybody was
   far off, `yet` too.
 
@@ -93,10 +98,11 @@ shorter and runs in a pseudo terminal, so it behaves as always.
 ### What is stored
 
 No output, ever. A run is kept as fingerprints of 24 bits with a time next to each. They are made
-with a random key that never leaves your computer. Next to them stand the folder, the name of the
-program and up to three plain words such as `run build`. Everything that looks like an option, a value
-or an address becomes `...` there, and is only kept as a fingerprint to find similar commands. [A test](tests/test_history.py) runs a command that prints
-passwords and then reads every byte that was written. (Somebody who has this folder with the key could
+with a random key that never leaves your computer. Two things are readable: the folder, and a name made only of
+words from [a fixed list](thereyet/history.py) of well known programs and subcommands, such as `npm run build`.
+Every other word becomes `...`, also the name of an unknown program, and is only kept as a fingerprint to find
+similar commands. So `vault login swordfish` is listed as `...`. [Tests](tests/test_history.py) run commands with
+passwords in the output and in the arguments and then read every byte that was written. (Somebody who has this folder with the key could
 still test a guess: "was this very line printed?") The last ten runs of each command are kept, up
 to about 100 KB, in `%LOCALAPPDATA%\thereyet`, `~/Library/Application Support/thereyet` or
 `~/.local/share/thereyet`.
@@ -122,7 +128,13 @@ There is no network access, no account and no telemetry in the code.
 - Each command is learned per folder. Another branch with other tests is the same command to it.
 - In Git Bash windows (mintty) on Windows there is no bar, because Python sees no terminal there.
 - What you type ahead for the next prompt goes to the running command and is lost with it.
-- A server that the command leaves in the background loses its terminal when the command ends.
+- **A server that the command leaves in the background does not survive in a terminal:** it is ended together
+  with the command (seen on Windows, also with `> file`). In front of a pipe, or without any terminal, it lives
+  on, but what it prints more than a second after the end of the command is lost.
+- In front of a pipe (`yet cmd | less`, `yet cmd | tee log`) there is no bar, because the keyboard and the
+  screen belong to the other program too. `yet` still learns from such runs.
+- On Windows, `del`, `echo` and other commands that are a part of cmd.exe get their words in quotes when there is
+  something special in them, so `yet echo "a&b"` prints the quotes. What cannot be passed safely is refused.
 - `sudo` may ask for the password again, because it sees a new terminal. Ctrl+Z does nothing.
 - Full screen programs (`vim`, `htop`) work, but there is no point.
 
@@ -135,7 +147,7 @@ matching as well (rewritten from their source, so the numbers are mine and not t
 |---|---|---|---|
 | **thereyet** | any | up to ten earlier runs, matched by the output | unchanged, the command keeps a terminal, also on Windows |
 | [Sorix/eta](https://github.com/Sorix/eta) | any | earlier runs, the newest one is matched by the output | visible; macOS and Linux; calls itself "in alpha-test", built from source |
-| [cenkalti/pb](https://github.com/cenkalti/pb) | any | the last run, matched by the output | hidden behind the bar, opens in a pager at the end |
+| [cenkalti/pb](https://github.com/cenkalti/pb) | any | shows no time left, only elapsed time and the position in the last run, matched by the output | hidden behind the bar, opens in a pager at the end |
 | [aioobe/eta](https://github.com/aioobe/eta) | when you know the target value and a command that prints how far it is | speed of the present run | not touched |
 | [progress](https://github.com/Xfennec/progress) | `cp`, `mv`, `dd`, `tar`, `gzip` and others that read files | position in the open file | not touched; Linux, FreeBSD, macOS |
 | [ProgressLine](https://github.com/kattouf/ProgressLine) | any | shows activity, no time left | read from a pipe and folded into one line; macOS and Linux |

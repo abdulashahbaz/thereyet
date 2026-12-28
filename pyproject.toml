@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "thereyet"
-description = "A real progress bar for any command, learned from its earlier runs"
+description = "A progress bar that counts time, not steps, in front of the command you already use"
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "abdulashahbaz" }]

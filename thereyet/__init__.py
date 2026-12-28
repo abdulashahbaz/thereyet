@@ -1,3 +1,3 @@
-"""A real progress bar for any command."""
+"""A progress bar that counts time, not steps."""
 
 __version__ = "0.1.0"
