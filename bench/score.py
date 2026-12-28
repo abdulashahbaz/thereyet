@@ -7,9 +7,14 @@
 Every run is predicted from the runs before it, as in real use, when a quarter, half and three
 quarters of it are over. The error is the difference between predicted and true time left, as
 a share of the whole run: 10 means 6 seconds off in a run of a minute.
+
+"median - passed" and the parts below the first table were added after the final set had been
+scored once, because a plain average is an easy opponent: a third of the runs are slowed down on
+purpose, and each of them spoils it. The estimator was not changed after that.
 """
 import gzip
 import json
+import random
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -27,6 +32,11 @@ POINTS = (0.25, 0.5, 0.75)
 def average(name, before, now, at):
     """The simple method: average of the earlier durations minus the time that has passed."""
     return max(0.0, mean(r["took"] for r in before) - at)
+
+
+def middle_run(name, before, now, at):
+    """As simple, but one odd run does not spoil it."""
+    return max(0.0, median(r["took"] for r in before) - at)
 
 
 def last_run(name, before, now, at):
@@ -102,9 +112,9 @@ def estimate(before, now, at):
     return estimator.estimate(at)
 
 
-METHODS = [("yet", ours), ("average - passed", average), ("last run - passed", last_run),
-           ("matching of Sorix/eta", eta_method), ("matching of cenkalti/pb", pb_method),
-           ("bar of the tool", own_bar)]
+METHODS = [("yet", ours), ("average - passed", average), ("median - passed", middle_run),
+           ("last run - passed", last_run), ("matching of Sorix/eta", eta_method),
+           ("matching of cenkalti/pb", pb_method), ("bar of the tool", own_bar)]
 
 
 def load(names):
@@ -146,19 +156,35 @@ HEAD = "%-26s %6s %6s %6s   %6s   %6s   %6s" % ("error in % of the run", "at 25%
                                               "at 75%", "mean", "median", "p90")
 
 
+def duel(per_command, title):
+    """Is the lead more than luck? Commands are drawn again and again, not single predictions,
+    because the runs of one command resemble each other."""
+    print("\nyet against %s, in points of error (below 0: yet is better)" % title)
+    for name, points in [("all", POINTS)] + [("at %d%%" % (100 * p), (p,)) for p in POINTS]:
+        gaps = {}
+        for command, errors in per_command.items():
+            mine, other = (mean(e[2] for e in errors[t] if e[0] in points) for t in ("yet", title))
+            gaps[command] = mine - other
+        draw = random.Random(0)
+        means = sorted(mean(draw.choices(list(gaps.values()), k=len(gaps))) for _ in range(10000))
+        lost = [n for n in gaps if gaps[n] >= 0]
+        print("  %-7s %+6.1f   (95%% interval %+.1f to %+.1f), better on %d of %d%s" % (
+            name, mean(gaps.values()), means[250], means[9750], len(gaps) - len(lost), len(gaps),
+            ", not on " + ", ".join(lost) if lost else ""))
+
+
 def main():
     import suite
     names = suite.FINAL
     if "--tuning" in sys.argv:
         names = sorted(set(suite.COMMANDS) - set(suite.FINAL))
-    everything, better, worse = defaultdict(list), [], []
+    everything, per_command = defaultdict(list), {}
     hits = total = 0
     for name, runs in load(names):
         errors = errors_of(name, runs, METHODS)
         for title, values in errors.items():
             everything[title] += values
-        mine, simple = (mean(e[2] for e in errors[t]) for t in ("yet", "average - passed"))
-        (better if mine < simple else worse).append(name)
+        per_command[name] = errors
         for i, now in enumerate(runs):
             if now["exit"] == 0 and i:
                 for point in POINTS:
@@ -173,11 +199,16 @@ def main():
             for title, _ in METHODS:
                 if errors[title]:
                     print(row(title, errors[title]))
-    print("\n%d commands, %d predictions" % (len(better) + len(worse), len(everything["yet"])))
+    print("\n%d commands, %d predictions" % (len(per_command), len(everything["yet"])))
     print(HEAD)
     for title, _ in METHODS:
         if everything[title]:
             print(row(title, everything[title]))
+    print("\nOnly ordinary runs, nothing slowed down or changed")
+    for title, _ in METHODS:
+        usual = [e for e in everything[title] if e[1] == "usual"]
+        if usual:
+            print(row(title, usual))
     own = [n for n, runs in load(names) if any(r["own"] for r in runs)]
     if own:
         print("\nOnly the commands with a bar of their own (%s)" % ", ".join(own))
@@ -187,9 +218,9 @@ def main():
                 subset[title] += values
         for title, _ in METHODS:
             print(row(title, subset[title]))
-    print("\nbetter than the simple method on %d of %d commands%s" % (
-        len(better), len(better) + len(worse), ", not on " + ", ".join(worse) if worse else ""))
-    print("the range that is shown held the true time in %.0f%% of the cases" % (100 * hits / total))
+    for title in ("average - passed", "median - passed"):
+        duel(per_command, title)
+    print("\nthe range that is shown held the true time in %.0f%% of the cases" % (100 * hits / total))
 
 
 if __name__ == "__main__":
