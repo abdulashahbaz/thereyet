@@ -2,7 +2,9 @@
 
 **A progress bar for any command, learned from its earlier runs.**
 
-![Two real runs of the same command. The first says "learning", the second shows a bar with the time left](docs/demo.gif)
+![Two real runs of the same command, one above the other. The first says "learning", the second shows a bar with the time left](docs/demo.gif)
+
+Two real runs of this project's own tests. pytest counts tests, and the last few are the slow ones.
 
 Put `yet` in front of a slow command. The first run teaches it how the command goes. From the
 second run on you see how far it is and how long it still takes.
@@ -18,11 +20,49 @@ dependencies, nothing to configure.
     yet --last                         # where did the time go, compared with other days?
 
 The command does not notice. Its output, colours, prompts, exit code and Ctrl+C stay as they are.
-When the output goes to a file or a pipe, not one byte is added to it.
+When the output goes to a file or a pipe, not one byte is added to it. (In a terminal, one line at the end
+says where the time was lost, if a run was much slower than usual.) `python bench/overhead.py` compares 14
+commands with and without `yet` in pipes and in a terminal, 40 of 40 checks were the same, and so were
+colours, typing at a prompt, a hidden password and Ctrl+C.
 
 ## How good is the guess?
 
-@@NUMBERS@@
+**Good from the middle of a run on, no better than a timer in the first quarter.** That is the short
+answer, and this is the long one. 26 real commands (npm, jest, pytest, mypy, pip, ffmpeg, git ...) were
+recorded eight or nine times each: on a cold and on a warm cache, with fewer tests, with a computer slowed
+down to one or two cores. 17 of them were used for tuning. The other 9 were scored once, at the end,
+after the method had been frozen. Every run is predicted from the ones before it.
+
+Error of the time left on those 9, in percent of the whole run, average of 70 runs (smaller is better):
+
+| | after 25% | after 50% | after 75% |
+|---|---|---|---|
+| **yet** | 44.5 | **31.4** | **27.6** |
+| average of the earlier runs minus time passed | 49.1 | 47.5 | 43.9 |
+| median of the earlier runs minus time passed | **42.9** | 41.0 | 36.3 |
+| matching like [Sorix/eta](https://github.com/Sorix/eta) | 52.1 | 47.5 | 40.3 |
+| matching like [cenkalti/pb](https://github.com/cenkalti/pb) | 76.9 | 77.4 | 84.5 |
+
+    python bench/score.py            # these numbers, about 3 seconds, needs nothing but Python
+    python bench/score.py --each     # every command on its own
+
+The averages are high because of a few bad misses. Over all three points together the typical error (median)
+is 16% for `yet`, 23% for the average and 20% for the median of earlier runs.
+
+Where it is **not** better:
+
+- **In the first quarter.** Too few lines have come by. On ordinary runs, where nothing was slowed down
+  or changed, the plain median is clearly better there (27.9 against 38.6), and over the whole run it is
+  just as good (27.2 against 27.0).
+- **Compared with the median, the lead may be luck.** It is 5.6 points over all, but with only 9 commands the
+  95% interval goes from 13.2 points better to 1.7 worse. The lead over the average is safe (4.0 to 22.2 points).
+- **Commands that print next to nothing.** `deno cache` was worse than both timers (25 against 14).
+  `babel` and `git clone` were about even. Of the 17 tuning commands, a silent script and `tar` were not better.
+- **When there is suddenly nothing to do.** An unchanged `sphinx` build took 2 s and not 10, and everybody was
+  far off, `yet` too.
+
+The 17 tuning commands look better (21.2 against 39.3 for the average and 32.5 for the median), as tuning
+commands always do. When a range is shown, the true time was inside it in 80% of the cases.
 
 ## How it works
 
@@ -69,11 +109,16 @@ There is no network access, no account and no telemetry in the code.
 
 ## Limits
 
-- **Only Windows 11 was tested by hand.** The macOS and Linux part is written and has tests, but it
-  has not run on a real machine yet. The first run of the test workflow will tell.
+- **Only Windows 11 with Python 3.12 was tested.** The macOS and Linux part is written and has tests, but it
+  has never run, and neither have other versions of Python. The first run of the test workflow will tell.
+- All recordings come from one Windows computer that was busy with other work at the time, so "the same"
+  run could take twice as long. Most commands took 3 to 60 seconds. Runs of many minutes are hardly tested.
 - The first run has no bar. There is nothing to learn from.
 - A command that prints nothing until the end gets the plain "usual time minus elapsed".
-- It costs time: @@COST@@
+- It costs time: 0.2 to 0.5 s per run (medians, `python bench/overhead.py`). A program that does nothing
+  took 0.19 s longer in a terminal and 0.17 s in a pipe, 9,000 lines at once 0.30 s and 0.47 s. So it is
+  not for commands that take a second.
+- After one earlier run the range is wide ("16 to 35 s left"). It gets narrower with every run.
 - Each command is learned per folder. Another branch with other tests is the same command to it.
 - In Git Bash windows (mintty) on Windows there is no bar, because Python sees no terminal there.
 - What you type ahead for the next prompt goes to the running command and is lost with it.
@@ -84,16 +129,16 @@ There is no network access, no account and no telemetry in the code.
 ## Compared with others
 
 The idea is not new. Two small projects had it before, and the benchmark above runs their way of
-matching as well (rewritten from their source, so the numbers are mine and not theirs).
+matching as well (rewritten from their source, so the numbers are mine and not theirs). Read in December 2026:
 
 | | for which commands | where the time left comes from | output and terminal |
 |---|---|---|---|
 | **thereyet** | any | up to ten earlier runs, matched by the output | unchanged, the command keeps a terminal, also on Windows |
-| [Sorix/eta](https://github.com/Sorix/eta) | any | earlier runs, the newest one is matched by the output | visible, but the command writes to pipes; macOS and Linux; "alpha", built from source |
+| [Sorix/eta](https://github.com/Sorix/eta) | any | earlier runs, the newest one is matched by the output | visible; macOS and Linux; calls itself "in alpha-test", built from source |
 | [cenkalti/pb](https://github.com/cenkalti/pb) | any | the last run, matched by the output | hidden behind the bar, opens in a pager at the end |
-| [aioobe/eta](https://github.com/aioobe/eta) | when you know the target value and a second command that prints the progress | speed of the present run | not touched |
+| [aioobe/eta](https://github.com/aioobe/eta) | when you know the target value and a command that prints how far it is | speed of the present run | not touched |
 | [progress](https://github.com/Xfennec/progress) | `cp`, `mv`, `dd`, `tar`, `gzip` and others that read files | position in the open file | not touched; Linux, FreeBSD, macOS |
-| [ProgressLine](https://github.com/kattouf/ProgressLine) | any | shows activity, no time left | folded into one line; macOS and Linux |
+| [ProgressLine](https://github.com/kattouf/ProgressLine) | any | shows activity, no time left | read from a pipe and folded into one line; macOS and Linux |
 
 Some tools count their own work, and [ninja](https://ninja-build.org/manual.html) even predicts its
 remaining time since 1.12. `yet` is for everything else, and for lines that run five tools one after
