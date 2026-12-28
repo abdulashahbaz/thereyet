@@ -66,7 +66,7 @@ const words = (text, x, y, font, color, align = "left") => {
 
 // --- the animation ---------------------------------------------------------------------------
 const W = 900, H = 544
-function demo({ first, second, titles, verdict }) {
+function demo({ first, second, titles, command, verdict }) {
   size(W, H)
   const rows = first.length, rh = 20, high = rows * rh + 20
   ;[first, second].forEach((screen, i) => {
@@ -75,6 +75,7 @@ function demo({ first, second, titles, verdict }) {
     const after = 20 + c.measureText(titles[i][0]).width + 12
     words(titles[i][1], after, top + 19, "500 17px brico", SOFT)
     if (i && verdict) words(verdict, W - 20, top + 19, "500 17px brico", "#0f7f6c", "right")
+    else words("$ " + command, W - 20, top + 19, "400 15px plex", SOFT, "right")
     pane(14, top + 30, W - 28, high)
     terminal(screen, 32, top + 40, 15, 9.09, rh)
   })
