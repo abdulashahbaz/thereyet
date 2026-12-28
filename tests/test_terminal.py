@@ -92,6 +92,51 @@ def test_file_stays_clean_while_the_bar_is_shown(window, script, tmp_path):
     assert text.split() == ["\x1b[32mgreen\x1b[0m"] + [w for i in range(30) for w in ("step", str(i))]
 
 
+def line_of(*parts):
+    """One line for the shell: lists are the words of a program, texts stay as they are."""
+    return [" ".join(p if isinstance(p, str) else " ".join('"%s"' % w for w in p) for p in parts)]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the reader uses the Windows keyboard")
+def test_keys_belong_to_the_pager(window, script):
+    command = script("import time\nfor i in range(12): print('row', i, flush=True); time.sleep(0.2)")
+    pager = script("import msvcrt, sys, time\nprint('ready', file=sys.stderr, flush=True)\nkeys, end = '', time.time() + 2\n"
+                   "while time.time() < end:\n    if msvcrt.kbhit(): keys += msvcrt.getwch()\n    time.sleep(0.01)\n"
+                   "print('keys', keys, len(sys.stdin.read().split()))", "pager.py")
+    for before in ([], YET):
+        shown = window(line_of(before + command, "|", pager), keys=[(b"ready", c) for c in (b"a", b"b", b"c")])
+        assert "keys abc 24" in shown.lines(), before
+
+
+def test_a_slow_pager_gets_every_byte(window, script, tmp_path):
+    """Once with the keyboard, once with input from a file, which leaves room for a bar."""
+    job = script("import os\nos.write(1, b'0123456789' * 3000)")
+    reader = script("import os, time\nn = 0\nwhile True:\n    data = os.read(0, 1024)\n    if not data: break\n"
+                    "    n += len(data); time.sleep(1.4 if n < 3000 else 0)\nprint('got', n)", "reader.py")
+    (tmp_path / "project" / "input").write_text("x")
+    for source in ("", "< input"):
+        assert "got 30000" in window(line_of(YET + job, source, "|", reader)).lines()
+
+
+def test_a_new_size_reaches_the_command(window, script):
+    argv = script("import os, time\nold = os.get_terminal_size()\nprint('ready', flush=True)\n"
+                  "end = time.time() + 5\nwhile os.get_terminal_size() == old and time.time() < end: time.sleep(0.05)\n"
+                  "time.sleep(0.3)\nprint('now', *os.get_terminal_size())")
+    shown = window(YET + argv, 80, 20, resize=(b"ready", 100, 30))
+    assert b"now 100 29" in shown.output()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
+def test_the_window_gets_its_settings_back(window, script):
+    argv = script("import ctypes, subprocess, sys\nk = ctypes.WinDLL('kernel32'); k.GetStdHandle.restype = ctypes.c_void_p\n"
+                  "def modes():\n    m = [ctypes.c_ulong(), ctypes.c_ulong()]\n"
+                  "    for h, x in zip((-10, -11), m): k.GetConsoleMode(ctypes.c_void_p(k.GetStdHandle(h)), ctypes.byref(x))\n"
+                  "    return [x.value for x in m]\n"
+                  "before = modes(); subprocess.run([sys.executable, '-m', 'thereyet', sys.executable, '-c', 'print(1)'])\n"
+                  "print('same' if modes() == before and all(before) else 'changed', before, modes())")
+    assert window(argv).lines()[-1].startswith("same")
+
+
 def test_full_screen_programs_are_left_alone(window, script):
     argv = script("import time\nprint('\\x1b[?1049h\\x1b[2J\\x1b[Hfull screen', flush=True)\n"
                   "time.sleep(1.5)\nprint('\\x1b[?1049l', end='')\nprint('back')")
@@ -110,6 +155,17 @@ def test_quiet_learns_without_a_bar(window, script, own_memory):
     assert not result.bars()
     entry = json.loads(next(own_memory.glob("*.json")).read_text("utf-8"))
     assert len(entry["runs"]) == 1
+
+
+def test_the_bar_can_be_read_without_colour(window, script, monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    argv = script(STEPS.replace("sys.exit(3)", ""))
+    window(YET + argv)
+    result = window(YET + argv)
+    middle = next(bar for bar in result.bars() if re.search(r" [4-6]\d%", bar))
+    line = middle[4:].split("  ")[0].strip()
+    assert 0.3 < line.count("\u2501") / len(line) < 0.7, middle
+    assert b"38;5" not in result.output()
 
 
 def test_bell_at_the_end(window, script):

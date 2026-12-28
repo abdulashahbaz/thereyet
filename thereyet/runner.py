@@ -17,6 +17,7 @@ else:
     from . import pty_posix as system
 
 TICK = 0.1
+QUIET = 1.0         # so long nothing may come after the end of the command before we leave
 CTRL_C = re.compile(rb"\x03|\x1b\[67;\d*;3;1;")      # plain, or as a Windows key record
 
 
@@ -28,6 +29,8 @@ class Runner:
         self._on_lines = on_lines
         self._lock = threading.Lock()
         self._last_output = 0.0
+        self._writing = set()       # threads that wait until somebody takes their output
+        self._ended = self._hurry = False
         self._resized = False
         self._child = None
         self.interrupted = False
@@ -39,6 +42,8 @@ class Runner:
         in_tty, out_tty, err_tty = (system.is_terminal(fd) for fd in (0, 1, 2))
         screen = 2 if err_tty else 1 if out_tty else None
         self._terminal = None
+        if in_tty and system.is_pipe(1):
+            screen = None           # yet cmd | less: the keys are for the pager, so no bar either
         if screen is not None and system.Terminal.usable(screen):
             self._terminal = system.Terminal(in_tty, screen)
         elif screen is not None:
@@ -46,7 +51,7 @@ class Runner:
         self._handle_signals()
         if self._terminal:
             self._terminal.enter()
-            self.bar = self._make_bar(self._terminal)
+            self.bar = self._ours(self._make_bar, self._terminal)
         self.started = time.monotonic()
         try:
             child = self._child = system.Child(
@@ -59,12 +64,13 @@ class Runner:
                 reader.start()
             code = self._wait(child)
             took = time.monotonic() - self.started
+            self._ended = True
             child.finish_output()
             self._drain(readers)
         finally:
             with self._lock:
                 if self.bar:
-                    self.bar.remove()
+                    self._ours(self.bar.remove)
                 if self._terminal:
                     self._terminal.leave()
         if system.was_cancelled(code):
@@ -74,12 +80,14 @@ class Runner:
     def _handle_signals(self):
         def interrupt(number, frame):
             self.interrupted = True
-            if self._child:
+            self._hurry = self._ended
+            if self._child and not self._ended:
                 self._child.interrupt()
 
         def pass_on(number, frame):
             self.interrupted = True
-            if self._child:
+            self._hurry = self._ended
+            if self._child and not self._ended:
                 self._child.send_signal(number)
 
         signal.signal(signal.SIGINT, interrupt)
@@ -122,20 +130,25 @@ class Runner:
 
     def _drain(self, readers):
         """Waits for the end of the output. A program left behind in the background may keep
-        the channel open for ever, so silence counts as the end."""
-        patience = 0.1 if self._terminal else 1.0
+        the channel open for ever, so silence counts as the end. But it is no silence when
+        output is there and whoever reads ours is slow: `yet cmd | less`."""
         self._last_output = max(self._last_output, time.monotonic())
         for reader in readers:
-            while reader.is_alive() and time.monotonic() - self._last_output < patience:
+            while reader.is_alive() and not self._hurry and (
+                    reader in self._writing or time.monotonic() - self._last_output < QUIET):
                 reader.join(0.005)
 
     def _copy(self, source, target):
         stream = Stream(self._terminal.child_size()[1] if target is None else 24)
+        me = threading.current_thread()
         while True:
+            self._last_output = time.monotonic()        # before the thread counts as idle again
+            self._writing.discard(me)
             data = self._child.read(source)
+            self._writing.add(me)
             if not data:
                 break
-            self._last_output = now = time.monotonic()
+            now = time.monotonic()
             try:
                 if target is None:
                     self._to_screen(data, stream, now - self.started)
@@ -145,6 +158,7 @@ class Runner:
             except OSError:             # whoever read our output has gone, so tell the command
                 self._child.close_source(source)
                 break
+        self._writing.discard(me)
         self._ours(self._on_lines, time.monotonic() - self.started, stream.finish())
 
     def _to_screen(self, data, stream, seconds):

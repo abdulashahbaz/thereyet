@@ -117,7 +117,8 @@ class Bar:
                 whole = int(full)
                 line = "\u2501" * whole + ("\u2578" if full > whole else "")
                 out += self._ink(LATE if view.late else FILL, line)
-                out += self._ink(REST, "\u2501" * (room - len(line)))
+                rest = "\u2501" if self._color else "\u2508"      # without colour the shape must tell
+                out += self._ink(REST, rest * (room - len(line)))
         out += self._ink(LATE if view.late else PLAIN, text[:width - 5])
         if self._taskbar:
             state = "3;0" if view.share is None else "4;100" if view.late else "1;%d" % (view.share * 100)

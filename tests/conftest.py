@@ -40,7 +40,7 @@ class Window:
     has_input = True
     saved_modes = None
 
-    def __init__(self, argv, cols=80, rows=20, keys=()):
+    def __init__(self, argv, cols=80, rows=20, keys=(), resize=None):
         self.size = cols, rows
         self.pieces = []
         started = time.monotonic()
@@ -62,6 +62,11 @@ class Window:
                     time.sleep(0.02)
                 time.sleep(0.1)
                 self.child.write_input(data)
+
+            if resize:                          # (when this text is on the screen, columns, rows)
+                while resize[0] not in self.output():
+                    time.sleep(0.02)
+                self.child.resize(*resize[1:])
 
         reader = threading.Thread(target=read, daemon=True)
         reader.start()

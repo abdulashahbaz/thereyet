@@ -3,6 +3,7 @@ import fcntl
 import os
 import pty
 import signal
+import stat
 import struct
 import subprocess
 import termios
@@ -135,6 +136,14 @@ def is_terminal(fd):
         return os.isatty(fd)
     except OSError:
         return False
+
+
+def is_pipe(fd):
+    try:
+        mode = os.fstat(fd).st_mode
+    except OSError:
+        return False
+    return stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)
 
 
 def same_target():

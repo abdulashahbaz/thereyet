@@ -5,6 +5,7 @@ The child believes it talks to a console window: colours, prompts and Ctrl+C wor
 import codecs
 import ctypes
 import os
+import re
 from ctypes import wintypes as w
 
 k32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -16,6 +17,8 @@ ATTRIBUTE_PSEUDOCONSOLE = 0x00020016
 STARTF_USESTDHANDLES = 0x00000100
 STD_INPUT, STD_OUTPUT, STD_ERROR = -10, -11, -12
 INFINITE = 0xFFFFFFFF
+FILE_TYPE_PIPE = 3
+RESIZE = re.compile(rb"\x1b\[8;\d+;\d+t")
 
 
 class COORD(ctypes.Structure):
@@ -79,6 +82,7 @@ k32.ReadFile.argtypes = [w.HANDLE, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DW
 k32.WriteFile.argtypes = [w.HANDLE, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD),
                           ctypes.c_void_p]
 k32.CloseHandle.argtypes = [w.HANDLE]
+k32.GetFileType.argtypes = [w.HANDLE]
 k32.TerminateProcess.argtypes = [w.HANDLE, w.UINT]
 k32.WriteConsoleW.argtypes = [w.HANDLE, w.LPCWSTR, w.DWORD, ctypes.POINTER(w.DWORD),
                               ctypes.c_void_p]
@@ -203,7 +207,10 @@ class Child:
 
         given = None if terminal and terminal.has_input else k32.GetStdHandle(STD_INPUT)
         out = None if out_is_tty else pipe_to(STD_OUTPUT)
-        err = None if err_is_tty else (out if same_target else pipe_to(STD_ERROR))
+        if err_is_tty and not terminal:
+            err = k32.GetStdHandle(STD_ERROR)
+        else:
+            err = None if err_is_tty else (out if same_target else pipe_to(STD_ERROR))
         try:
             self._process = Process(cmdline, terminal and terminal.child_size(), (given, out, err),
                                     inherit_cursor=bool(terminal))
@@ -299,7 +306,9 @@ class Terminal:
 
     def answer(self, data):
         """The pseudo console asks once where the cursor is. We know it, the console need not
-        be asked."""
+        be asked. And after every change of its size it wants to give the real window the same
+        size. That is one row less, because of the bar, so the window would shrink each time."""
+        data = RESIZE.sub(b"", data)
         if self._answered or b"\x1b[6n" not in data:
             return data, b""
         self._answered = True
@@ -312,6 +321,10 @@ def is_terminal(fd):
     """os.isatty() is also true for NUL, so ask for the console mode instead."""
     handle = k32.GetStdHandle((STD_INPUT, STD_OUTPUT, STD_ERROR)[fd])
     return bool(k32.GetConsoleMode(handle, ctypes.byref(w.DWORD())))
+
+
+def is_pipe(fd):
+    return k32.GetFileType(k32.GetStdHandle((STD_INPUT, STD_OUTPUT, STD_ERROR)[fd])) == FILE_TYPE_PIPE
 
 
 def same_target():
